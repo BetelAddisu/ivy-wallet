@@ -1,0 +1,217 @@
+package com.ivy.sms.parser
+
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.security.MessageDigest
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * Shared, dependency-free helpers for SMS parsing. All functions are tolerant
+ * of extra whitespace, thousands separators and mixed Amharic/English content.
+ */
+internal object SmsParseUtils {
+
+    private const val ETB = "ETB"
+
+    /**
+     * Extracts the first monetary amount mentioned after [marker], parsing
+     * "ETB 470.00", "ETB470.00", "ETB2,948.43", "5.00 ብር" etc.
+     *
+     * @param marker optional regex fragment used to locate the amount; when
+     * null the first amount-looking token in [text] is returned.
+     */
+    fun extractAmount(text: String, marker: String? = null): BigDecimal? {
+        val source = marker?.let { m ->
+            Regex(m, RegexOption.IGNORE_CASE).find(text)?.let { mr ->
+                text.substring(mr.range.first)
+            }
+        } ?: text
+
+        // "ETB 2,948.43", "ETB2,948.43", "5.00 ብር", "300.00 ብር"
+        val amountRegex = Regex(
+            "(?:ETB|ብር)?\\s*([0-9][0-9,]*(?:\\.\\d+)?)(?:\\s*ብር)?",
+            RegexOption.IGNORE_CASE
+        )
+        val match = amountRegex.find(source) ?: return null
+        return parseAmount(match.groupValues[1])
+    }
+
+    /**
+     * Parses "2,948.43" / "470.00" / "470" into a [BigDecimal], or null.
+     */
+    fun parseAmount(raw: String): BigDecimal? {
+        val cleaned = raw.replace(",", "").replace(" ", "").trim()
+        return cleaned.toBigDecimalOrNull()
+    }
+
+    /**
+     * Extracts a masked account identifier such as "1**1964", "1****1964",
+     * "5387**011", "5387****011" — any digit run preceded by asterisks or a
+     * leading digit. Returns the matched substring (kept masked).
+     */
+    fun extractMaskedAccount(text: String): String? {
+        val patterns = listOf(
+            Regex("\\d+\\*{2,}\\d+"),
+            Regex("\\b\\d{1,4}\\*{2,}\\d{2,6}\\b"),
+            Regex("account\\s+(\\d+\\*+\\d+)", RegexOption.IGNORE_CASE)
+        )
+        for (p in patterns) {
+            val m = p.find(text)
+            if (m != null) {
+                val value = if (m.groupValues.size > 1 && m.groupValues[1].isNotEmpty()) {
+                    m.groupValues[1]
+                } else {
+                    m.value
+                }
+                return value
+            }
+        }
+        return null
+    }
+
+    /**
+     * Normalized 4-digit suffix used for account matching. Only the last 4
+     * digits are ever stored (never the full account/phone number).
+     */
+    fun accountSuffix(masked: String): String? {
+        val digits = masked.filter { it.isDigit() }
+        return digits.takeIf { it.length >= 4 }?.takeLast(4)
+    }
+
+    /**
+     * Extracts a phone number such as "251941147708", "+251941147708",
+     * "956818188" or "941147708" and returns its 4-digit suffix.
+     */
+    fun phoneSuffix(text: String): String? {
+        val phoneRegex = Regex("(?:\\+?251|0)?9\\d{8}")
+        val match = phoneRegex.find(text) ?: return null
+        return match.value.filter { it.isDigit() }.takeLast(4)
+    }
+
+    /**
+     * Extracts the full phone number (digits only) when present, e.g. for
+     * counterparty/destination display. Used only in-memory, never persisted
+     * in full.
+     */
+    fun phoneNumber(text: String): String? {
+        val phoneRegex = Regex("(?:\\+?251|0)?9\\d{8}")
+        return phoneRegex.find(text)?.value?.filter { it.isDigit() }
+    }
+
+    /**
+     * Parses a transaction reference such as "DH60KHUWLK", "DGS0BQV0Q6",
+     * "DGF0V1SRNA", "387LTWS2619600Wl", "UGI3C7QIJV".
+     */
+    fun extractReference(text: String): String? {
+        val patterns = listOf(
+            Regex("transaction\\s+(?:number|reference|id)\\s+is\\s+([A-Z0-9]{6,})", RegexOption.IGNORE_CASE),
+            Regex("transaction\\s+reference\\s+(\\S+)", RegexOption.IGNORE_CASE),
+            Regex("\\b(DG[A-Z]?\\d[A-Z0-9]{5,})\\b", RegexOption.IGNORE_CASE),
+            Regex("\\b(DH\\d[A-Z0-9]{5,})\\b", RegexOption.IGNORE_CASE),
+            Regex("\\b(UGI[A-Z0-9]{4,})\\b", RegexOption.IGNORE_CASE),
+            Regex("\\b(\\d{3}LTWS\\d+[A-Za-z]+)\\b"),
+            Regex("የገንዘብ ዝውውር መለያ ቁጥር\\s+([A-Z0-9]+)", RegexOption.IGNORE_CASE)
+        )
+        for (p in patterns) {
+            val m = p.find(text)
+            if (m != null) {
+                val ref = if (m.groupValues.size > 1 && m.groupValues[1].isNotEmpty()) {
+                    m.groupValues[1]
+                } else {
+                    m.value
+                }
+                return ref.trim().removeSuffix(".")
+            }
+        }
+        return null
+    }
+
+    /**
+     * Parses dates/times appearing in the supported SMS formats:
+     * "06/08/2026 13:34:09", "2026-07-28 19:48:52", "15/07/2026 at 05:18:19 PM",
+     * "18/7/26 በ9:39 PM", "26/6/26 በ 7:59 AM".
+     *
+     * @param zone time zone to interpret the local wall-clock time in
+     * (Ethiopia/Addis_Ababa by default).
+     */
+    fun extractDateTime(text: String, zone: ZoneId = ZoneId.of("Africa/Addis_Ababa")): Instant? {
+        val patterns = listOf(
+            "yyyy-MM-dd HH:mm:ss",
+            "dd/MM/yyyy HH:mm:ss",
+            "d/M/yyyy HH:mm:ss",
+            "dd/MM/yyyy 'at' hh:mm:ss a",
+            "d/M/yyyy 'at' hh:mm:ss a",
+            "d/M/yy",
+            "dd/MM/yy"
+        )
+
+        // Try full date-time patterns first
+        val dateTimeRegexes = listOf(
+            Regex("(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})"),
+            Regex("(\\d{1,2}/\\d{1,2}/\\d{4} \\d{2}:\\d{2}:\\d{2})"),
+            Regex("(\\d{1,2}/\\d{1,2}/\\d{4} at \\d{1,2}:\\d{2}:\\d{2} [AP]M)", RegexOption.IGNORE_CASE),
+            Regex("(\\d{1,2}/\\d{1,2}/\\d{2}) \\D{0,3}(\\d{1,2}:\\d{2} [AP]M)", RegexOption.IGNORE_CASE)
+        )
+
+        for ((regex, pattern) in dateTimeRegexes.zip(
+            listOf("yyyy-MM-dd HH:mm:ss", "dd/MM/yyyy HH:mm:ss", "dd/MM/yyyy 'at' hh:mm:ss a", null)
+        )) {
+            val m = regex.find(text)
+            if (m != null) {
+                val dateStr = m.groupValues[1]
+                val timeStr = if (m.groupValues.size > 2) m.groupValues[2] else null
+                if (pattern != null) {
+                    runCatching {
+                        LocalDate.parse(dateStr, DateTimeFormatter.ofPattern(pattern, Locale.US))
+                            .atTime(LocalTime.MIDNIGHT)
+                    }
+                } else {
+                    // dd/MM/yy + h:mm a
+                    val dp = m.groupValues[1]
+                    val date = runCatching {
+                        val parts = dp.split("/")
+                        LocalDate.of(
+                            2000 + parts[2].toInt(),
+                            parts[1].toInt(),
+                            parts[0].toInt()
+                        )
+                    }.getOrNull()
+                    val time = runCatching {
+                        LocalTime.parse(
+                            timeStr?.uppercase(Locale.US) ?: "",
+                            DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+                        )
+                    }.getOrNull()
+                    if (date != null && time != null) runCatching { date.atTime(time) } else null
+                }?.getOrNull()?.let { ldt ->
+                    return ldt.atZone(zone).toInstant()
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * SHA-256 of the normalized message body (whitespace collapsed, trimmed).
+     * Used as a deduplication fingerprint.
+     */
+    fun messageHash(body: String): String {
+        val normalized = body.trim().replace(Regex("\\s+"), " ")
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(normalized.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Rounds a [BigDecimal] to 2 decimal places for storage/comparison.
+     */
+    fun round2(value: BigDecimal): BigDecimal = value.setScale(2, RoundingMode.HALF_UP)
+
+    /** Ethiopian Birr currency code. */
+    val etbCurrency: String = ETB
+}

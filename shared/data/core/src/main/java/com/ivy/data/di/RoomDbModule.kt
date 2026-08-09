@@ -25,6 +25,14 @@ import com.ivy.data.db.dao.write.WriteSettingsDao
 import com.ivy.data.db.dao.write.WriteTagAssociationDao
 import com.ivy.data.db.dao.write.WriteTagDao
 import com.ivy.data.db.dao.write.WriteTransactionDao
+import com.ivy.data.db.sms.AccountExternalIdentifierDao
+import com.ivy.data.db.sms.MerchantCategoryRuleDao
+import com.ivy.data.db.sms.SmsImportRecordDao
+import com.ivy.data.db.sms.TransactionMatchDao
+import com.ivy.data.db.sms.WriteAccountExternalIdentifierDao
+import com.ivy.data.db.sms.WriteMerchantCategoryRuleDao
+import com.ivy.data.db.sms.WriteSmsImportRecordDao
+import com.ivy.data.db.sms.WriteTransactionMatchDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -161,5 +169,47 @@ object RoomDbModule {
     @Provides
     fun provideWriteTagAssociationDao(db: IvyRoomDatabase): WriteTagAssociationDao {
         return db.writeTagAssociationDao
+    }
+
+    @Provides
+    fun provideAccountExternalIdentifierDao(db: IvyRoomDatabase): AccountExternalIdentifierDao {
+        return db.accountExternalIdentifierDao
+    }
+
+    @Provides
+    fun provideSmsImportRecordDao(db: IvyRoomDatabase): SmsImportRecordDao {
+        return db.smsImportRecordDao
+    }
+
+    @Provides
+    fun provideMerchantCategoryRuleDao(db: IvyRoomDatabase): MerchantCategoryRuleDao {
+        return db.merchantCategoryRuleDao
+    }
+
+    @Provides
+    fun provideTransactionMatchDao(db: IvyRoomDatabase): TransactionMatchDao {
+        return db.transactionMatchDao
+    }
+
+    @Provides
+    fun provideWriteAccountExternalIdentifierDao(
+        db: IvyRoomDatabase
+    ): WriteAccountExternalIdentifierDao {
+        return db.writeAccountExternalIdentifierDao
+    }
+
+    @Provides
+    fun provideWriteSmsImportRecordDao(db: IvyRoomDatabase): WriteSmsImportRecordDao {
+        return db.writeSmsImportRecordDao
+    }
+
+    @Provides
+    fun provideWriteMerchantCategoryRuleDao(db: IvyRoomDatabase): WriteMerchantCategoryRuleDao {
+        return db.writeMerchantCategoryRuleDao
+    }
+
+    @Provides
+    fun provideWriteTransactionMatchDao(db: IvyRoomDatabase): WriteTransactionMatchDao {
+        return db.writeTransactionMatchDao
     }
 }

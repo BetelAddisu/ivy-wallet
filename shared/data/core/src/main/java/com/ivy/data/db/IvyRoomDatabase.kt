@@ -44,6 +44,19 @@ import com.ivy.data.db.migration.Migration126to127_LoanRecordType
 import com.ivy.data.db.migration.Migration127to128_PaidForDateRecord
 import com.ivy.data.db.migration.Migration128to129_DeleteIsDeleted
 import com.ivy.data.db.migration.Migration129to130_LoanIncludeNote
+import com.ivy.data.db.migration.sms.Migration130to131_SmsIntegration
+import com.ivy.data.db.sms.AccountExternalIdentifierDao
+import com.ivy.data.db.sms.AccountExternalIdentifierEntity
+import com.ivy.data.db.sms.MerchantCategoryRuleDao
+import com.ivy.data.db.sms.MerchantCategoryRuleEntity
+import com.ivy.data.db.sms.SmsImportRecordDao
+import com.ivy.data.db.sms.SmsImportRecordEntity
+import com.ivy.data.db.sms.TransactionMatchDao
+import com.ivy.data.db.sms.TransactionMatchEntity
+import com.ivy.data.db.sms.WriteAccountExternalIdentifierDao
+import com.ivy.data.db.sms.WriteMerchantCategoryRuleDao
+import com.ivy.data.db.sms.WriteSmsImportRecordDao
+import com.ivy.data.db.sms.WriteTransactionMatchDao
 import com.ivy.domain.db.RoomTypeConverters
 import com.ivy.domain.db.migration.Migration105to106_TrnRecurringRules
 import com.ivy.domain.db.migration.Migration106to107_Wishlist
@@ -69,7 +82,9 @@ import com.ivy.domain.db.migration.Migration125to126_Tags
         AccountEntity::class, TransactionEntity::class, CategoryEntity::class,
         SettingsEntity::class, PlannedPaymentRuleEntity::class,
         UserEntity::class, ExchangeRateEntity::class, BudgetEntity::class,
-        LoanEntity::class, LoanRecordEntity::class, TagEntity::class, TagAssociationEntity::class
+        LoanEntity::class, LoanRecordEntity::class, TagEntity::class, TagAssociationEntity::class,
+        AccountExternalIdentifierEntity::class, SmsImportRecordEntity::class,
+        MerchantCategoryRuleEntity::class, TransactionMatchEntity::class
     ],
     autoMigrations = [
         AutoMigration(
@@ -78,7 +93,7 @@ import com.ivy.domain.db.migration.Migration125to126_Tags
             spec = IvyRoomDatabase.DeleteSEMigration::class
         )
     ],
-    version = 130,
+    version = 131,
     exportSchema = true
 )
 @TypeConverters(RoomTypeConverters::class)
@@ -108,6 +123,16 @@ abstract class IvyRoomDatabase : RoomDatabase() {
     abstract val writeTagDao: WriteTagDao
     abstract val writeTagAssociationDao: WriteTagAssociationDao
 
+    abstract val accountExternalIdentifierDao: AccountExternalIdentifierDao
+    abstract val smsImportRecordDao: SmsImportRecordDao
+    abstract val merchantCategoryRuleDao: MerchantCategoryRuleDao
+    abstract val transactionMatchDao: TransactionMatchDao
+
+    abstract val writeAccountExternalIdentifierDao: WriteAccountExternalIdentifierDao
+    abstract val writeSmsImportRecordDao: WriteSmsImportRecordDao
+    abstract val writeMerchantCategoryRuleDao: WriteMerchantCategoryRuleDao
+    abstract val writeTransactionMatchDao: WriteTransactionMatchDao
+
     companion object {
         const val DB_NAME = "ivywallet.db"
 
@@ -135,7 +160,8 @@ abstract class IvyRoomDatabase : RoomDatabase() {
             Migration126to127_LoanRecordType(),
             Migration127to128_PaidForDateRecord(),
             Migration128to129_DeleteIsDeleted(),
-            Migration129to130_LoanIncludeNote()
+            Migration129to130_LoanIncludeNote(),
+            Migration130to131_SmsIntegration()
         )
 
         @Suppress("SpreadOperator")

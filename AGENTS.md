@@ -1,0 +1,35 @@
+# Ivy Wallet — Repository Notes
+
+## Build environment
+- JDK 21 required: `export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`
+- Android SDK at `/opt/android-sdk` (android-34 + build-tools;34.0.0).
+- Gradle builds are long; run full `assembleDebug` in the background and poll
+  the log file. Foreground terminal commands are capped at ~1080s.
+
+## Architecture (key extension points)
+- Room DB: `shared/data/core/.../com/ivy/data/db/IvyRoomDatabase.kt` — version
+  is now **131**. Migrations listed in `migrations()`. Schema exported to
+  `shared/data/core/schemas/com.ivy.data.db.IvyRoomDatabase/<ver>.json`.
+- DAOs provided in `shared/data/core/.../com/ivy/data/di/RoomDbModule.kt`.
+- Sealed `Transaction` model lives in `shared/data/model`; do NOT add fee
+  fields to it — keep fee breakdown in a side table (see sms_import_records).
+- Module boundary: `sms → core` is one-way. SMS entities/DAOs live in
+  `com.ivy.data.db.sms` (core) so Room can see them; ingest logic lives in
+  `shared/data/sms` (`com.ivy.sms.*`).
+
+## Ethiopian SMS integration (added)
+- New module `shared/data/sms` (`com.ivy.sms.*`): parsers, ingest pipeline,
+  WorkManager receiver. Registered in `settings.gradle.kts` and
+  `app/build.gradle.kts`.
+- Design doc: `docs/ethiopian-sms-finance-integration.md`.
+- Parsers use `setOf(RegexOption.X, RegexOption.Y)` — Kotlin's `RegexOption`
+  has no `or` operator.
+- Tests use Kotest assertions + JUnit4; fixtures in
+  `shared/data/sms/src/test/.../SmsFixtures.kt`.
+
+## Lint gotchas
+- `RECEIVE_SMS`/`READ_SMS` permissions require
+  `<uses-feature android:name="android.hardware.telephony" required="false"/>`
+  or lint fails with `PermissionImpliesUnsupportedChromeOsHardware`.
+- App module has a `lint-baseline.xml`; new app errors must be fixed, not
+  baselined.
