@@ -161,6 +161,11 @@ data object SmsImportHistoryScreen : Screen {
         get() = true
 }
 
+data object FinancialSetupScreen : Screen {
+    override val isLegacy: Boolean
+        get() = true
+}
+
 data class SmsReviewScreen(
     val importRecordId: java.util.UUID
 ) : Screen {

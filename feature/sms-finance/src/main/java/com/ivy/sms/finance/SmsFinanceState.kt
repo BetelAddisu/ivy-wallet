@@ -32,5 +32,7 @@ sealed interface SmsFinanceEvent {
     data object OpenReviewQueue : SmsFinanceEvent
     data object OpenImportHistory : SmsFinanceEvent
     data object OpenMerchantRules : SmsFinanceEvent
+    data object OpenFinancialSetup : SmsFinanceEvent
+    data object RescanSms : SmsFinanceEvent
     data object Back : SmsFinanceEvent
 }

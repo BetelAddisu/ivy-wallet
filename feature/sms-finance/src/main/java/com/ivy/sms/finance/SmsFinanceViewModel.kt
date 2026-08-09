@@ -35,6 +35,7 @@ class SmsFinanceViewModel @Inject constructor(
     private val enabledProvider: SmsIngestionEnabledProvider,
     private val identifierDao: AccountExternalIdentifierDao,
     private val importRecordDao: SmsImportRecordDao,
+    private val scanner: com.ivy.sms.history.HistoricalSmsScanner,
     private val dispatchers: DispatchersProvider,
 ) : ComposeViewModel<SmsFinanceState, SmsFinanceEvent>() {
 
@@ -107,8 +108,17 @@ class SmsFinanceViewModel @Inject constructor(
             SmsFinanceEvent.OpenReviewQueue,
             SmsFinanceEvent.OpenImportHistory,
             SmsFinanceEvent.OpenMerchantRules,
+            SmsFinanceEvent.OpenFinancialSetup,
             SmsFinanceEvent.Back -> {
                 // Navigation is handled in the composable.
+            }
+            SmsFinanceEvent.RescanSms -> viewModelScope.launch {
+                // Idempotent re-scan of the inbox; duplicates are prevented by
+                // the existing dedup key. Runs on IO.
+                withContext(dispatchers.io) {
+                    runCatching { scanner.scanInbox() }
+                    refresh()
+                }
             }
         }
     }

@@ -45,6 +45,7 @@ import com.ivy.navigation.SmsAccountLinkingScreen
 import com.ivy.navigation.SmsFinanceScreen
 import com.ivy.navigation.SmsImportHistoryScreen
 import com.ivy.navigation.SmsReviewScreen
+import com.ivy.navigation.FinancialSetupScreen
 import com.ivy.navigation.TransactionsScreen
 import com.ivy.onboarding.OnboardingScreen
 import com.ivy.piechart.PieChartStatisticScreen
@@ -58,6 +59,7 @@ import com.ivy.settings.SettingsScreen
 import com.ivy.sms.finance.SmsAccountLinkingScreen
 import com.ivy.sms.finance.SmsFinanceScreen
 import com.ivy.sms.finance.SmsImportHistoryScreen
+import com.ivy.sms.finance.FinancialSetupScreen
 import com.ivy.transaction.EditTransactionScreen
 import com.ivy.transactions.TransactionsScreen
 
@@ -99,5 +101,6 @@ fun BoxWithConstraintsScope.IvyNavGraph(screen: Screen?) {
         is SmsAccountLinkingScreen -> SmsAccountLinkingScreen()
         is SmsImportHistoryScreen -> SmsImportHistoryScreen()
         is SmsReviewScreen -> SmsImportHistoryScreen()
+        is FinancialSetupScreen -> FinancialSetupScreen()
     }
 }

@@ -11523,7 +11523,9 @@
     <ID>WildcardImport:WearAppConfigurationAccessors.kt$import org.gradle.kotlin.dsl.*</ID>
     <ID>WildcardImport:WearAppConfigurationAccessors.kt$import org.gradle.kotlin.dsl.accessors.runtime.*</ID>
     <ID>ClassNaming:Migration130to131_SmsIntegration.kt$Migration130to131_SmsIntegration : Migration</ID>
+    <ID>ClassNaming:Migration131to132_BalanceObservations.kt$Migration131to132_BalanceObservations : Migration</ID>
     <ID>DataClassDefaultValues:AccountExternalIdentifierEntity.kt$AccountExternalIdentifierEntity$@PrimaryKey val id: UUID = UUID.randomUUID()</ID>
+    <ID>DataClassDefaultValues:BalanceObservationEntity.kt$BalanceObservationEntity$@PrimaryKey val id: UUID = UUID.randomUUID()</ID>
     <ID>DataClassDefaultValues:MerchantCategoryRuleEntity.kt$MerchantCategoryRuleEntity$@PrimaryKey val id: UUID = UUID.randomUUID()</ID>
     <ID>DataClassDefaultValues:SmsImportRecordEntity.kt$SmsImportRecordEntity$@PrimaryKey val id: UUID = UUID.randomUUID()</ID>
     <ID>DataClassDefaultValues:SmsMessage.kt$SmsMessage$val id: String? = null</ID>
@@ -11557,6 +11559,8 @@
     <ID>MagicNumber:DashenSmsParser.kt$DashenSmsParser$4</ID>
     <ID>MagicNumber:Migration130to131_SmsIntegration.kt$Migration130to131_SmsIntegration$130</ID>
     <ID>MagicNumber:Migration130to131_SmsIntegration.kt$Migration130to131_SmsIntegration$131</ID>
+    <ID>MagicNumber:Migration131to132_BalanceObservations.kt$Migration131to132_BalanceObservations$131</ID>
+    <ID>MagicNumber:Migration131to132_BalanceObservations.kt$Migration131to132_BalanceObservations$132</ID>
     <ID>MagicNumber:MpesaSmsParser.kt$MpesaSmsParser$3</ID>
     <ID>MagicNumber:SmsIngestionCoordinator.kt$SmsIngestionCoordinator$4</ID>
     <ID>MagicNumber:SmsParseUtils.kt$SmsParseUtils$2000</ID>

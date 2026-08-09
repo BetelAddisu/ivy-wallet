@@ -8,8 +8,13 @@
 
 ## Architecture (key extension points)
 - Room DB: `shared/data/core/.../com/ivy/data/db/IvyRoomDatabase.kt` — version
-  is now **131**. Migrations listed in `migrations()`. Schema exported to
+  is now **132**. Migrations listed in `migrations()`. Schema exported to
   `shared/data/core/schemas/com.ivy.data.db.IvyRoomDatabase/<ver>.json`.
+- Migration 131→132 adds `balance_observations` table (CREATE TABLE only,
+  additive). `BalanceObservationEntity`/`BalanceObservationDao` live in
+  `com.ivy.data.db.sms`. Baseline entries added for `ClassNaming`,
+  `MagicNumber` (131/132), `DataClassDefaultValues` (matching the
+  130→131 pattern).
 - DAOs provided in `shared/data/core/.../com/ivy/data/di/RoomDbModule.kt`.
 - Sealed `Transaction` model lives in `shared/data/model`; do NOT add fee
   fields to it — keep fee breakdown in a side table (see sms_import_records).
@@ -58,3 +63,17 @@
 - UI state data classes with raw `UUID` fields are baselined for
   `DataClassTypedIDs` (mirrors Ivy's Account/Budget/Category entities).
 - Constants at top level must be PascalCase (TopLevelPropertyNaming rule).
+
+## Financial setup phase (added)
+- `feature/sms-finance` now has `FinancialSetupScreen` + `FinancialSetupViewModel`
+  (wizard: Welcome → Permission → Scanning → Review accounts → Cash → Manual
+  accounts → Summary → Done). Wired via `IvyNavGraph` + `Screens.kt`.
+- `SmsIngestionCoordinator` persists a `BalanceObservationEntity` for every
+  SMS that carries a balance (privacy: only 4-digit suffix stored).
+- `HistoricalScanWorker` guards on `enabledProvider.isEnabledAsync()` so
+  rescan never runs when ingestion is disabled.
+- Detekt conventions for new UI code: stage composables with unused params —
+  remove the param rather than suppress (cleaner). Top-level composable with
+  >12 params → `@Suppress("LongParameterList")`. UI-state data classes with
+  raw `UUID` → `@Suppress("DataClassTypedIDs")`. `MultiLineIfElse` requires
+  braces on every branch (no `else it`).

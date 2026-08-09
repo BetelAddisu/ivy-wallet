@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
@@ -26,6 +27,8 @@ class SmsIngestionEnabledProvider @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val key = booleanPreferencesKey("ingestion_enabled")
+    private val setupStageKey = intPreferencesKey("setup_stage")
+    private val setupCompletedKey = booleanPreferencesKey("setup_completed")
 
     /** Synchronous read (used from BroadcastReceiver.onReceive). */
     fun isEnabled(): Boolean = runBlocking { context.smsDataStore.data.map { it[key] ?: false }.first() }
@@ -35,4 +38,22 @@ class SmsIngestionEnabledProvider @Inject constructor(
     }
 
     suspend fun isEnabledAsync(): Boolean = context.smsDataStore.data.map { it[key] ?: false }.first()
+
+    /**
+     * Persists the current financial-setup stage so setup is resumable if the
+     * app is closed mid-scan (Part 12). 0 = not started.
+     */
+    suspend fun setSetupStage(stage: Int) {
+        context.smsDataStore.edit { it[setupStageKey] = stage }
+    }
+
+    suspend fun getSetupStage(): Int =
+        context.smsDataStore.data.map { it[setupStageKey] ?: 0 }.first()
+
+    suspend fun setSetupCompleted(completed: Boolean) {
+        context.smsDataStore.edit { it[setupCompletedKey] = completed }
+    }
+
+    suspend fun isSetupCompleted(): Boolean =
+        context.smsDataStore.data.map { it[setupCompletedKey] ?: false }.first()
 }

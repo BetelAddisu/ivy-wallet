@@ -26,10 +26,12 @@ import com.ivy.data.db.dao.write.WriteTagAssociationDao
 import com.ivy.data.db.dao.write.WriteTagDao
 import com.ivy.data.db.dao.write.WriteTransactionDao
 import com.ivy.data.db.sms.AccountExternalIdentifierDao
+import com.ivy.data.db.sms.BalanceObservationDao
 import com.ivy.data.db.sms.MerchantCategoryRuleDao
 import com.ivy.data.db.sms.SmsImportRecordDao
 import com.ivy.data.db.sms.TransactionMatchDao
 import com.ivy.data.db.sms.WriteAccountExternalIdentifierDao
+import com.ivy.data.db.sms.WriteBalanceObservationDao
 import com.ivy.data.db.sms.WriteMerchantCategoryRuleDao
 import com.ivy.data.db.sms.WriteSmsImportRecordDao
 import com.ivy.data.db.sms.WriteTransactionMatchDao
@@ -192,6 +194,11 @@ object RoomDbModule {
     }
 
     @Provides
+    fun provideBalanceObservationDao(db: IvyRoomDatabase): BalanceObservationDao {
+        return db.balanceObservationDao
+    }
+
+    @Provides
     fun provideWriteAccountExternalIdentifierDao(
         db: IvyRoomDatabase
     ): WriteAccountExternalIdentifierDao {
@@ -211,5 +218,10 @@ object RoomDbModule {
     @Provides
     fun provideWriteTransactionMatchDao(db: IvyRoomDatabase): WriteTransactionMatchDao {
         return db.writeTransactionMatchDao
+    }
+
+    @Provides
+    fun provideWriteBalanceObservationDao(db: IvyRoomDatabase): WriteBalanceObservationDao {
+        return db.writeBalanceObservationDao
     }
 }

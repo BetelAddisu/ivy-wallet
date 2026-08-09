@@ -1,6 +1,8 @@
 package com.ivy.sms.ingest
 
 import com.ivy.data.repository.CategoryRepository
+import com.ivy.data.db.sms.BalanceObservationEntity
+import com.ivy.data.db.sms.WriteBalanceObservationDao
 import com.ivy.sms.classify.TransactionClassifier
 import com.ivy.sms.model.ParsedFinancialTransaction
 import com.ivy.sms.model.SmsMessage
@@ -29,6 +31,7 @@ class SmsIngestionCoordinator @Inject constructor(
     private val writer: IvyTransactionWriter,
     private val reconciler: TransferReconciler,
     private val categoryRepository: CategoryRepository,
+    private val balanceObservationDao: WriteBalanceObservationDao,
 ) {
 
     /**
@@ -83,6 +86,9 @@ class SmsIngestionCoordinator @Inject constructor(
                     status = status,
                 )
 
+                // Persist a balance observation when the SMS carried one.
+                persistBalanceObservation(parsed, message, record.id)
+
                 // 6. Attempt transfer reconciliation (only for pending-match legs).
                 if (writeResult is IvyTransactionWriter.WriteResult.PendingMatch) {
                     runCatching {
@@ -116,6 +122,40 @@ class SmsIngestionCoordinator @Inject constructor(
     private fun redact(parsed: ParsedFinancialTransaction, tag: String): String {
         val refPrefix = parsed.transactionId?.take(4)?.let { "$it****" } ?: "noref"
         return "[SMS][$tag][provider=${parsed.provider}][amount=***][ref=$refPrefix]"
+    }
+
+    /**
+     * Stores an authoritative balance observation extracted from the SMS
+     * ("Your current balance is ETB X"). Only the normalized 4-digit suffix
+     * is stored — never a full account/phone number. Observations form an
+     * audit trail over time; the setup flow uses the latest one per account.
+     */
+    private suspend fun persistBalanceObservation(
+        parsed: ParsedFinancialTransaction,
+        message: SmsMessage,
+        importRecordId: java.util.UUID,
+    ) {
+        val balance = parsed.balanceAfter
+        val rawAccount = parsed.sourceAccountIdentifier
+            ?: parsed.destinationAccountIdentifier
+        if (balance != null && rawAccount != null) {
+            val suffix = com.ivy.sms.parser.SmsParseUtils.accountSuffix(rawAccount)
+                ?: com.ivy.sms.parser.SmsParseUtils.phoneSuffix(rawAccount)
+            if (suffix != null) {
+                val observedAt = parsed.timestamp ?: message.receivedAt
+                val entity = BalanceObservationEntity(
+                    provider = parsed.provider.name,
+                    accountSuffix = suffix,
+                    balance = balance.toDouble(),
+                    currency = parsed.currency,
+                    observedAt = observedAt,
+                    sourceImportRecordId = importRecordId,
+                    confidence = parsed.confidence.name,
+                )
+                runCatching { balanceObservationDao.save(entity) }
+                    .onFailure { Timber.w(it, "balance observation persist failed") }
+            }
+        }
     }
 
     /** Outcome of processing one SMS. */

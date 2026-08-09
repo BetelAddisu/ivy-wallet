@@ -45,6 +45,7 @@ import com.ivy.design.l1_buildingBlocks.SpacerVer
 import com.ivy.legacy.IvyWalletPreview
 import com.ivy.navigation.SmsAccountLinkingScreen
 import com.ivy.navigation.SmsImportHistoryScreen
+import com.ivy.navigation.FinancialSetupScreen
 import com.ivy.navigation.navigation
 import com.ivy.ui.R
 import com.ivy.wallet.ui.theme.components.IvyButton
@@ -96,6 +97,8 @@ fun BoxWithConstraintsScope.SmsFinanceScreen() {
             nav.navigateTo(SmsImportHistoryScreen)
         },
         onOpenImportHistory = { nav.navigateTo(SmsImportHistoryScreen) },
+        onOpenFinancialSetup = { nav.navigateTo(FinancialSetupScreen) },
+        onRescanSms = { viewModel.onEvent(SmsFinanceEvent.RescanSms) },
         onBack = { nav.back() },
     )
 }
@@ -109,6 +112,8 @@ private fun SmsFinanceUi(
     onOpenAccountLinking: () -> Unit,
     onOpenReviewQueue: () -> Unit,
     onOpenImportHistory: () -> Unit,
+    onOpenFinancialSetup: () -> Unit,
+    onRescanSms: () -> Unit,
     onBack: () -> Unit,
 ) {
     ColumnRoot {
@@ -194,10 +199,22 @@ private fun SmsFinanceUi(
             if (state.firstTimeSetup) {
                 item {
                     SpacerVer(height = 24.dp)
-                    SectionLabel(stringResource(R.string.sms_finance))
+                    SectionLabel("Initial setup")
                     SpacerVer(height = 8.dp)
-                    FirstTimeSteps()
+                    StatusRow(
+                        text = "Set up your starting financial position from SMS",
+                        action = "Start setup",
+                        onClick = onOpenFinancialSetup
+                    )
                 }
+            }
+            item {
+                SpacerVer(height = 16.dp)
+                StatusRow(
+                    text = "Re-import existing financial SMS (idempotent)",
+                    action = "Rescan",
+                    onClick = onRescanSms
+                )
             }
         }
     }
@@ -375,49 +392,6 @@ private fun StatusRow(
     }
 }
 
-@Composable
-private fun FirstTimeSteps() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(UI.shapes.r4)
-            .background(UI.colors.medium)
-            .padding(20.dp)
-    ) {
-        FirstTimeStep(stringResource(R.string.sms_finance_first_time_step1))
-        SpacerVer(height = 12.dp)
-        FirstTimeStep(stringResource(R.string.sms_finance_first_time_step2))
-        SpacerVer(height = 12.dp)
-        FirstTimeStep(stringResource(R.string.sms_finance_first_time_step3))
-    }
-}
-
-@Composable
-private fun FirstTimeStep(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(Green.copy(alpha = 0.2f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_check),
-                contentDescription = null,
-                tint = Green,
-                modifier = Modifier.size(14.dp)
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = text,
-            style = UI.typo.b2.style(color = UI.colors.pureInverse)
-        )
-    }
-}
-
 @Preview
 @Composable
 private fun SmsFinancePreview() {
@@ -439,6 +413,8 @@ private fun SmsFinancePreview() {
             onOpenAccountLinking = {},
             onOpenReviewQueue = {},
             onOpenImportHistory = {},
+            onOpenFinancialSetup = {},
+            onRescanSms = {},
             onBack = {}
         )
     }
