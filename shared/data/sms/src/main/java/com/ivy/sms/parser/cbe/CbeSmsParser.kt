@@ -32,14 +32,18 @@ class CbeSmsParser @Inject constructor() : FinancialSmsParser {
         val body = message.body
         val sender = message.sender.uppercase()
         val isCbeSender = sender.contains("CBE") || sender.contains("COMMERCIAL BANK")
-        val hasCbeMarker = body.contains("CBE", ignoreCase = true) &&
-            (body.contains("Banking with CBE", ignoreCase = true) ||
-                body.contains("Thank you for Banking with CBE", ignoreCase = true))
-        val hasCbeStructure = body.contains("Dear ", ignoreCase = true) &&
+        // A CBE SMS must carry at least one CBE-specific marker. Relying only
+        // on "Dear + account + ETB" would match any bank's SMS (false positive
+        // surface for spoofed/misrired messages); require a CBE phrase.
+        val hasCbeMarker = body.contains("Banking with CBE", ignoreCase = true) ||
+            body.contains("Thank you for Banking with CBE", ignoreCase = true) ||
+            body.contains("Commercial Bank of Ethiopia", ignoreCase = true)
+        val hasCbeStructure = hasCbeMarker &&
+            body.contains("Dear ", ignoreCase = true) &&
             (body.contains("account", ignoreCase = true) || body.contains("Account", ignoreCase = true)) &&
             (body.contains("ETB", ignoreCase = true) || body.contains("credited", ignoreCase = true) ||
                 body.contains("debited", ignoreCase = true) || body.contains("transferred", ignoreCase = true))
-        return isCbeSender || hasCbeMarker || hasCbeStructure
+        return isCbeSender || hasCbeStructure
     }
 
     override fun parse(message: SmsMessage): ParsedFinancialTransaction? {

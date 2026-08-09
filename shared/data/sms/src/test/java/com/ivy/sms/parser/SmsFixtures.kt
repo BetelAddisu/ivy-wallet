@@ -113,4 +113,37 @@ object SmsFixtures {
     /** A malformed financial-looking SMS missing key fields. */
     const val MALFORMED_CBE =
         "Dear Customer a debit transaction has occurred. Thanks for Banking with CBE."
+
+    /** A spoofed SMS that imitates CBE structure but omits CBE markers. */
+    const val SPOOFED_CBE_NO_MARKER =
+        "Dear Customer your account has been debited with ETB 500.00. " +
+            "Your balance is ETB 1,000.00."
+
+    /** A CBE-style SMS with a zero amount — must be rejected by the amount guard. */
+    const val CBE_ZERO_AMOUNT =
+        "Dear Bethel A debit transaction of ETB 0.00 has occurred on your account " +
+            "1**1964. Your current balance is ETB2,749.04. Thanks for Banking with CBE."
+
+    /** A CBE-style SMS with an absurdly large amount — must be rejected. */
+    const val CBE_HUGE_AMOUNT =
+        "Dear Bethel A debit transaction of ETB 999999999999.00 has occurred on your " +
+            "account 1**1964. Your current balance is ETB2,749.04. Thanks for Banking with CBE."
+
+    /** A malicious-looking SMS containing a suspicious URL that must not be opened. */
+    const val MALICIOUS_URL_SMS =
+        "Dear Customer you paid ETB 5.00. See receipt at " +
+            "https://evil.example.com/steal?token=xyz. Thanks for Banking with CBE."
+
+    /** An oversized SMS (well beyond normal length) — must not crash the parser. */
+    val OVERSIZED_SMS = "Dear Bethel Thanks for Banking with CBE. " + "x".repeat(4000)
+
+    /** A malformed Unicode SMS with Amharic + garbage bytes. */
+    const val MALFORMED_UNICODE =
+        "ውድ Customer፣ \u0000\u0001\u0002 garbage ብር 5.00 \uFFFF"
+
+    /** A Telebirr transfer with an invalid timestamp (impossible date). */
+    const val TELEBIRR_INVALID_DATE =
+        "Dear Betel You have transferred ETB 156.00 to etenesh (2519****7979) on " +
+            "99/99/9999 99:99:99. Your transaction number is DH35HHZ5YR. " +
+            "Thank you for using telebirr"
 }

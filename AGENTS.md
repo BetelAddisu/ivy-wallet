@@ -77,3 +77,24 @@
   >12 params → `@Suppress("LongParameterList")`. UI-state data classes with
   raw `UUID` → `@Suppress("DataClassTypedIDs")`. `MultiLineIfElse` requires
   braces on every branch (no `else it`).
+
+## Security audit phase (added)
+- `docs/security-audit.md` documents the full security review of the SMS
+  pipeline (data storage, network, permissions, parsing, logging, residual risk).
+- **Fixed (F1):** `SmsIngestionCoordinator.isAmountSafe()` rejects zero,
+  negative, non-finite, and >1e9 ETB amounts before persistence
+  (`MAX_AMOUNT_ETB` companion const). Was: `PositiveDouble.unsafe` threw and
+  silently lost the transaction.
+- **Fixed (F2):** `CbeSmsParser.canParse` now requires a CBE-specific marker
+  (`"Banking with CBE"` / `"Commercial Bank of Ethiopia"`) in addition to
+  structural signals, reducing spoofed-SMS false positives.
+- **Fixed (F3):** `SmsParseUtils.accountSuffix` now takes the digit run
+  *after* the last asterisk block (unmasked tail) — `"5387****011"` → `"011"`
+  (was `"7011"`, leaking prefix digits and breaking matching).
+- **Accepted (F4):** `SmsIngestionEnabledProvider.isEnabled()` uses
+  `runBlocking` (BroadcastReceiver can't be suspend); documented ANR risk on
+  cold-start SMS.
+- SMS tests: 45 total (was 32); 13 new in `SmsSecurityTest` covering spoofed,
+  malformed, oversize, zero/huge amount, invalid date, URL, Unicode, dedup.
+- Detekt: the `ReturnCount` rule limits functions to 2 returns — write
+  boolean guards as a single `return a && b && c` expression.

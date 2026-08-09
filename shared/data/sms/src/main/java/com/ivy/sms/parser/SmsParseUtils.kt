@@ -75,10 +75,26 @@ internal object SmsParseUtils {
     }
 
     /**
-     * Normalized 4-digit suffix used for account matching. Only the last 4
+     * Normalized account suffix used for matching. Only the unmasked tail
      * digits are ever stored (never the full account/phone number).
+     *
+     * For masked identifiers such as "1**1964" or "5387****011" the suffix is
+     * taken from the digit run *after* the asterisks (the unmasked tail), not
+     * from the concatenation of prefix+suffix digits — otherwise "5387****011"
+     * would wrongly yield "7011" instead of "011". Providers use different
+     * tail lengths (CBE 4 digits, Dashen 3), so any non-empty digit tail is
+     * accepted; matching compares the stored suffix verbatim.
      */
     fun accountSuffix(masked: String): String? {
+        // If the identifier is masked, prefer the digit run following the
+        // last block of asterisks (the unmasked tail).
+        if ('*' in masked) {
+            val afterMask = masked.substringAfterLast('*')
+            val tailDigits = afterMask.filter { it.isDigit() }
+            if (tailDigits.isNotEmpty()) return tailDigits
+        }
+        // No mask (or empty tail) — fall back to the last 4 digits of the
+        // full run, so a plain account/phone number is still reduced.
         val digits = masked.filter { it.isDigit() }
         return digits.takeIf { it.length >= 4 }?.takeLast(4)
     }

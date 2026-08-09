@@ -48,6 +48,17 @@ class SmsIngestionCoordinator @Inject constructor(
                 reason = "No parser recognized the message"
             )
 
+        // 1b. Validate the parsed amount before any persistence — a malformed
+        // or manipulated SMS must never create a bogus transaction. Zero,
+        // negative, non-finite or absurdly large amounts are rejected safely.
+        if (!isAmountSafe(parsed)) {
+            Timber.w(redact(parsed, "rejected unsafe amount"))
+            return IngestionResult.Unsupported(
+                sender = message.sender,
+                reason = "amount failed sanity check"
+            )
+        }
+
         // 2. Deduplicate.
         when (val dup = deduplicationService.check(parsed)) {
             is DeduplicationService.Result.Duplicate -> {
@@ -125,6 +136,25 @@ class SmsIngestionCoordinator @Inject constructor(
     }
 
     /**
+     * Sanity check on the parsed amount before it reaches [IvyTransactionWriter].
+     *
+     * Rejects zero, negative, non-finite and absurdly large values. The upper
+     * bound is intentionally generous (1e9 ETB — Ethiopia's GDP per capita is
+     * ~$1k) so legitimate transactions never fail while a malformed/spoofed
+     * SMS cannot inject a catastrophic amount. [BigDecimal] comparison is
+     * used so precision is preserved.
+     */
+    private fun isAmountSafe(parsed: ParsedFinancialTransaction): Boolean {
+        val amount = parsed.amount
+        val max = java.math.BigDecimal.valueOf(MAX_AMOUNT_ETB)
+        val d = amount.toDouble()
+        return amount.signum() > 0 &&
+            amount <= max &&
+            d.isFinite() &&
+            d > 0.0
+    }
+
+    /**
      * Stores an authoritative balance observation extracted from the SMS
      * ("Your current balance is ETB X"). Only the normalized 4-digit suffix
      * is stored — never a full account/phone number. Observations form an
@@ -173,5 +203,14 @@ class SmsIngestionCoordinator @Inject constructor(
         ) : IngestionResult
 
         data class Unsupported(val sender: String, val reason: String) : IngestionResult
+    }
+
+    companion object {
+        /**
+         * Hard upper bound on a single transaction amount (1 billion ETB).
+         * Any parsed amount above this is treated as a malformed/spoofed SMS
+         * and rejected before persistence.
+         */
+        const val MAX_AMOUNT_ETB = 1_000_000_000.0
     }
 }
