@@ -33,3 +33,28 @@
   or lint fails with `PermissionImpliesUnsupportedChromeOsHardware`.
 - App module has a `lint-baseline.xml`; new app errors must be fixed, not
   baselined.
+
+## Detekt (CI gate: `./gradlew detekt`)
+- Config: `buildSrc/src/main/kotlin/ivy.detekt.gradle.kts`; baseline at
+  `config/detekt/baseline.yml`. CI fails on any non-baselined weighted issue.
+- `detektBaseline` task is broken (AGP 8.5 + detekt task-dependency bug). To
+  generate baseline entries manually: temporarily set `txt.required.set(true)`
+  in the reports block, run `./gradlew detekt`, parse each line
+  `Rule - [N/N -] [entity] at path:line:col - Signature=SIG` into
+  `<ID>Rule:SIG</ID>` (XML-escape `&<>`), append before `</CurrentIssues>`,
+  then revert the reports block. The txt `Signature=` is detekt's exact
+  internal signature and matches the baseline format verbatim.
+- Ivy baselines formatting rules too (490 Wrapping, ArgumentListWrapping,
+  MaxLineLength, MultiLineIfElse, NoUnusedImports, etc.) — baselining is the
+  established pattern, not fixing, for pre-existing/working code.
+- `detektFormat` auto-fixes formatting across the ENTIRE repo (280+ files)
+  and cannot be scoped to one module. It also breaks baseline matching
+  mid-run (autoCorrect changes signatures). Avoid it; prefer baselining for
+  committed code. If run, reset non-target files with
+  `git diff --name-only | grep -v '<intended>' | xargs git checkout --`.
+- Screen composables must be `BoxWithConstraintsScope` extensions (e.g.
+  `fun BoxWithConstraintsScope.SmsFinanceScreen()`) to match Ivy's
+  `IvyScaffold`/`Column` wrapper convention — avoids ModifierMissing.
+- UI state data classes with raw `UUID` fields are baselined for
+  `DataClassTypedIDs` (mirrors Ivy's Account/Budget/Category entities).
+- Constants at top level must be PascalCase (TopLevelPropertyNaming rule).

@@ -11522,5 +11522,120 @@
     <ID>WildcardImport:TestWearAppConfigurationAccessors.kt$import org.gradle.kotlin.dsl.accessors.runtime.*</ID>
     <ID>WildcardImport:WearAppConfigurationAccessors.kt$import org.gradle.kotlin.dsl.*</ID>
     <ID>WildcardImport:WearAppConfigurationAccessors.kt$import org.gradle.kotlin.dsl.accessors.runtime.*</ID>
+    <ID>ClassNaming:Migration130to131_SmsIntegration.kt$Migration130to131_SmsIntegration : Migration</ID>
+    <ID>DataClassDefaultValues:AccountExternalIdentifierEntity.kt$AccountExternalIdentifierEntity$@PrimaryKey val id: UUID = UUID.randomUUID()</ID>
+    <ID>DataClassDefaultValues:MerchantCategoryRuleEntity.kt$MerchantCategoryRuleEntity$@PrimaryKey val id: UUID = UUID.randomUUID()</ID>
+    <ID>DataClassDefaultValues:SmsImportRecordEntity.kt$SmsImportRecordEntity$@PrimaryKey val id: UUID = UUID.randomUUID()</ID>
+    <ID>DataClassDefaultValues:SmsMessage.kt$SmsMessage$val id: String? = null</ID>
+    <ID>DataClassDefaultValues:TransactionMatchEntity.kt$TransactionMatchEntity$@PrimaryKey val id: UUID = UUID.randomUUID()</ID>
+    <ID>DataClassTypedIDs:AccountLinkingState.kt$AccountLinkUi$val id: UUID</ID>
+    <ID>DataClassTypedIDs:AccountLinkingState.kt$AccountLinkUi$val ivyAccountId: UUID</ID>
+    <ID>DataClassTypedIDs:AccountLinkingState.kt$AccountLinkingEvent.Save$val ivyAccountId: UUID</ID>
+    <ID>DataClassTypedIDs:AccountMatcher.kt$AccountLink$val ivyAccountId: UUID</ID>
+    <ID>DataClassTypedIDs:AccountMatcher.kt$TransferAccountMatch$val fromAccountId: UUID?</ID>
+    <ID>DataClassTypedIDs:AccountMatcher.kt$TransferAccountMatch$val toAccountId: UUID?</ID>
+    <ID>DataClassTypedIDs:IvyTransactionWriter.kt$IvyTransactionWriter.WriteResult.Imported$val transactionId: UUID</ID>
+    <ID>DataClassTypedIDs:IvyTransactionWriter.kt$IvyTransactionWriter.WriteResult.PendingMatch$val transactionId: UUID</ID>
+    <ID>DataClassTypedIDs:ParsedFinancialTransaction.kt$ParsedFinancialTransaction$val merchantId: String?</ID>
+    <ID>DataClassTypedIDs:ParsedFinancialTransaction.kt$ParsedFinancialTransaction$val transactionId: String?</ID>
+    <ID>DataClassTypedIDs:Screens.kt$SmsReviewScreen$val importRecordId: java.util.UUID</ID>
+    <ID>DataClassTypedIDs:SmsImportHistoryState.kt$ImportRecordUi$val importedTransactionId: UUID?</ID>
+    <ID>DataClassTypedIDs:SmsImportHistoryState.kt$ImportRecordUi$val recordId: UUID</ID>
+    <ID>DataClassTypedIDs:SmsImportHistoryState.kt$SmsImportHistoryEvent.ChangeCategory$val categoryId: UUID</ID>
+    <ID>DataClassTypedIDs:SmsImportHistoryState.kt$SmsImportHistoryEvent.ChangeCategoryAndLearn$val categoryId: UUID</ID>
+    <ID>DataClassTypedIDs:SmsIngestionCoordinator.kt$SmsIngestionCoordinator.IngestionResult.Duplicate$val existingTransactionId: UUID?</ID>
+    <ID>DataClassTypedIDs:SmsIngestionCoordinator.kt$SmsIngestionCoordinator.IngestionResult.Imported$val transactionId: UUID?</ID>
+    <ID>DataClassTypedIDs:SmsMessage.kt$SmsMessage$val id: String? = null</ID>
+    <ID>DataClassTypedIDs:TransactionClassifier.kt$ClassificationResult$val categoryId: UUID?</ID>
+    <ID>DataClassTypedIDs:TransferReconciler.kt$TransferReconciler.ReconciliationResult$val counterpartRecordId: UUID?</ID>
+    <ID>MagicNumber:CbeSmsParser.kt$CbeSmsParser$3</ID>
+    <ID>MagicNumber:CbeSmsParser.kt$CbeSmsParser$4</ID>
+    <ID>MagicNumber:CustomerJourneyCardsProvider.kt$CustomerJourneyCardsProvider.Companion$2025</ID>
+    <ID>MagicNumber:CustomerJourneyCardsProvider.kt$CustomerJourneyCardsProvider.Companion$28</ID>
+    <ID>MagicNumber:CustomerJourneyCardsProvider.kt$CustomerJourneyCardsProvider.Companion$7</ID>
+    <ID>MagicNumber:DashenSmsParser.kt$DashenSmsParser$3</ID>
+    <ID>MagicNumber:DashenSmsParser.kt$DashenSmsParser$4</ID>
+    <ID>MagicNumber:Migration130to131_SmsIntegration.kt$Migration130to131_SmsIntegration$130</ID>
+    <ID>MagicNumber:Migration130to131_SmsIntegration.kt$Migration130to131_SmsIntegration$131</ID>
+    <ID>MagicNumber:MpesaSmsParser.kt$MpesaSmsParser$3</ID>
+    <ID>MagicNumber:SmsIngestionCoordinator.kt$SmsIngestionCoordinator$4</ID>
+    <ID>MagicNumber:SmsParseUtils.kt$SmsParseUtils$2000</ID>
+    <ID>MagicNumber:SmsParseUtils.kt$SmsParseUtils$4</ID>
+    <ID>MagicNumber:TelebirrSmsParser.kt$TelebirrSmsParser$3</ID>
+    <ID>MagicNumber:TelebirrSmsParser.kt$TelebirrSmsParser$4</ID>
+    <ID>MagicNumber:TransferReconciler.kt$TransferReconciler$0.001</ID>
+    <ID>MagicNumber:TransferReconciler.kt$TransferReconciler$0.01</ID>
+    <ID>MagicNumber:TransferReconciler.kt$TransferReconciler$10</ID>
+    <ID>MaxLineLength:CbeSmsParser.kt$CbeSmsParser$"You have received\\s*ETB\\s*([0-9,.]+)\\s*from account\\s*([0-9*]+)\\s*\\(([^)]+)\\)\\s*to your account\\s*([0-9*]+)"</ID>
+    <ID>MaxLineLength:CbeSmsParser.kt$CbeSmsParser$*</ID>
+    <ID>MaxLineLength:DashenSmsParser.kt$DashenSmsParser$"transferred\\s*ETB\\s*([0-9,.]+)\\s*from your account\\s*([0-9*]+)\\s*to\\s*(.+?)\\s+(?:tele\\s*birr|telebirr)\\s*account\\s*\\+?(2519\\d{8}|09\\d{8})"</ID>
+    <ID>MaxLineLength:DashenSmsParser.kt$DashenSmsParser$*</ID>
+    <ID>MaxLineLength:DashenSmsParser.kt$DashenSmsParser$// "transferred ETB 3,345.00 from your account 5387**011 to Betel Addisu Bitew tele birr account +251941147708 ... transaction reference 387LTWS2619600Wl. service charge is ETB 5, VAT (15%) ETB 0.75 and DRRF (5%) ETB 0.25"</ID>
+    <ID>MaxLineLength:DashenSmsParser.kt$DashenSmsParser$// "your account 5387****011 has been debited with ETB 4,000.00 ... service fee of ETB 16, VAT of ETB 2.4 and DRRF fee of ETB 0.8"</ID>
+    <ID>MaxLineLength:MpesaSmsParser.kt$MpesaSmsParser$*</ID>
+    <ID>MaxLineLength:MpesaSmsParser.kt$MpesaSmsParser$// bundle: "ውድ Etinesh፣ የ5.00 ብር የሳፋሪኮም ጥቅል ... በ18/7/26 በ9:39 PM ላይ ገዝተዋል። የገንዘብ ዝውውር መለያ ቁጥር UGI3C7QIJV ነው። የአገልግሎት ክፍያ 0.00 ብር ነው።"</ID>
+    <ID>MaxLineLength:MpesaSmsParser.kt$MpesaSmsParser$// incoming: "ውድ Etinesh፣ 300.00 ብር ከ Commercial Bank Of Ethiopia-B2C - ከ Bethel Addisu በ 6/7/26 በ 12:20 PM ላይ ተቀብለዋል።"</ID>
+    <ID>MaxLineLength:TelebirrSmsParser.kt$TelebirrSmsParser$"received\\s*ETB\\s*([0-9,.]+).*?from\\s*(.+?)\\s+to your telebirr Account\\s*(2519\\d{8}|09\\d{8}|9\\d{8})\\s*-\\s*([^.]+)"</ID>
+    <ID>MaxLineLength:TelebirrSmsParser.kt$TelebirrSmsParser$*</ID>
+    <ID>MaxLineLength:TelebirrSmsParser.kt$TelebirrSmsParser$// "You have received ETB 770.00 by transaction number DGS0BQV0Q6 on 2026-07-28 19:48:52 from Commercial Bank of Ethiopia to your telebirr Account 251941147708 - Betel Addisu Bitew"</ID>
+    <ID>MaxLineLength:TelebirrSmsParser.kt$TelebirrSmsParser$// "You have transferred ETB 156.00 to etenesh asefa (2519****7979) ... service fee is ETB 1.74 and 15% VAT on the service fee is ETB 0.26"</ID>
+    <ID>MaximumLineLength:CbeSmsParser.kt$CbeSmsParser$ </ID>
+    <ID>MaximumLineLength:DashenSmsParser.kt$DashenSmsParser$ </ID>
+    <ID>MaximumLineLength:TelebirrSmsParser.kt$TelebirrSmsParser$ </ID>
+    <ID>MayBeConst:SmsParseUtils.kt$SmsParseUtils$/** Ethiopian Birr currency code. */ val etbCurrency: String = ETB</ID>
+    <ID>ModifierMissing:SmsAccountLinkingScreen.kt$SmsAccountLinkingScreen</ID>
+    <ID>ModifierMissing:SmsImportHistoryScreen.kt$SmsImportHistoryScreen</ID>
+    <ID>MultipleEmitters:SmsImportHistoryScreen.kt$ReviewCategorySection</ID>
+    <ID>NoImplicitFunctionReturnType:AccountMatcher.kt$AccountLink.Companion$fun fromEntity(e: AccountExternalIdentifierEntity)</ID>
+    <ID>NoImplicitFunctionReturnType:IvyTransactionWriter.kt$@Suppress("unused") private fun confidenceValue(c: ParseConfidence)</ID>
+    <ID>NoImplicitFunctionReturnType:IvyTransactionWriter.kt$IvyTransactionWriter$private fun emptyMetadata()</ID>
+    <ID>ReturnCount:AccountMatcher.kt$AccountMatcher$private suspend fun matchAccount( provider: FinancialProvider, identifier: String?, ): UUID?</ID>
+    <ID>ReturnCount:CbeSmsParser.kt$CbeSmsParser$private fun parseCredit(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:CbeSmsParser.kt$CbeSmsParser$private fun parseDebitVariant(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:CbeSmsParser.kt$CbeSmsParser$private fun parseGenericDebit(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:CbeSmsParser.kt$CbeSmsParser$private fun parseIncomingTransfer(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:CbeSmsParser.kt$CbeSmsParser$private fun parseOutgoingTransfer(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:DashenSmsParser.kt$DashenSmsParser$private fun parseGenericDebit(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:DashenSmsParser.kt$DashenSmsParser$private fun parseIncomingFromOtherBank(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:DashenSmsParser.kt$DashenSmsParser$private fun parseOutgoingTransfer(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:DeduplicationService.kt$DeduplicationService$suspend fun check(parsed: ParsedFinancialTransaction): Result</ID>
+    <ID>ReturnCount:IvyTransactionWriter.kt$IvyTransactionWriter$suspend fun write( parsed: ParsedFinancialTransaction, categoryIdByName: Map&lt;String, UUID&gt;, smsReceivedAt: Instant, ): WriteResult</ID>
+    <ID>ReturnCount:MpesaSmsParser.kt$MpesaSmsParser$private fun parseAirtime(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:MpesaSmsParser.kt$MpesaSmsParser$private fun parseBundlePurchase(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:MpesaSmsParser.kt$MpesaSmsParser$private fun parseIncomingTransfer(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:SmsIngestionCoordinator.kt$SmsIngestionCoordinator$suspend fun process(message: SmsMessage): IngestionResult</ID>
+    <ID>ReturnCount:SmsReceiver.kt$SmsReceiver$override fun onReceive(context: Context, intent: Intent)</ID>
+    <ID>ReturnCount:SmsWorker.kt$SmsWorker$override suspend fun doWork(): Result</ID>
+    <ID>ReturnCount:TelebirrSmsParser.kt$TelebirrSmsParser$private fun parseAirtimeReceived(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:TelebirrSmsParser.kt$TelebirrSmsParser$private fun parseAirtimeRecharge(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:TelebirrSmsParser.kt$TelebirrSmsParser$private fun parseIncomingBankTransfer(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:TelebirrSmsParser.kt$TelebirrSmsParser$private fun parseMerchantPurchase(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:TelebirrSmsParser.kt$TelebirrSmsParser$private fun parsePackagePurchase(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:TelebirrSmsParser.kt$TelebirrSmsParser$private fun parseTransfer(body: String, hash: String): ParsedFinancialTransaction?</ID>
+    <ID>ReturnCount:TransactionClassifier.kt$TransactionClassifier$suspend fun classify( parsed: ParsedFinancialTransaction, categoryIdByName: Map&lt;String, UUID&gt;, ): ClassificationResult</ID>
+    <ID>ReturnCount:TransferReconciler.kt$TransferReconciler$suspend fun findCounterpart(record: SmsImportRecordEntity): ReconciliationResult</ID>
+    <ID>UnusedParameter:IvyTransactionWriter.kt$IvyTransactionWriter$needsClassification: Boolean</ID>
+    <ID>UnusedParameter:SmsImportHistoryScreen.kt$learnMode: Boolean</ID>
+    <ID>UnusedPrivateProperty:TransferReconciler.kt$TransferReconciler$private val matchDao: TransactionMatchDao</ID>
+    <ID>ComplexCondition:TransferReconciler.kt$TransferReconciler$(aDebit &amp;&amp; bCredit) || (aCredit &amp;&amp; bDebit)</ID>
+    <ID>NestedBlockDepth:SmsParseUtils.kt$SmsParseUtils$fun extractDateTime(text: String, zone: ZoneId = ZoneId.of("Africa/Addis_Ababa")): Instant?</ID>
+    <ID>ArgumentListWrapping:AccountExternalIdentifierDao.kt$AccountExternalIdentifierDao$("SELECT * FROM account_external_identifiers WHERE provider = :provider AND normalizedSuffix = :suffix LIMIT 1")</ID>
+    <ID>ArgumentListWrapping:TelebirrSmsParser.kt$TelebirrSmsParser$( "VAT on the service fee is\\s*ETB\\s*([0-9,.]+)", RegexOption.IGNORE_CASE )</ID>
+    <ID>ArgumentListWrapping:TelebirrSmsParser.kt$TelebirrSmsParser$( "balance is\\s*ETB\\s*([0-9,.]+)", RegexOption.IGNORE_CASE )</ID>
+    <ID>ArgumentListWrapping:TelebirrSmsParser.kt$TelebirrSmsParser$( "service fee is\\s*ETB\\s*([0-9,.]+)", RegexOption.IGNORE_CASE )</ID>
+    <ID>MaxLineLength:AccountExternalIdentifierDao.kt$AccountExternalIdentifierDao$@Query("SELECT * FROM account_external_identifiers WHERE provider = :provider AND normalizedSuffix = :suffix LIMIT 1")</ID>
+    <ID>MaximumLineLength:AccountExternalIdentifierDao.kt$AccountExternalIdentifierDao$ </ID>
+    <ID>MultiLineIfElse:IvyTransactionWriter.kt$IvyTransactionWriter$WriteResult.Imported(tx.id.value)</ID>
+    <ID>MultiLineIfElse:IvyTransactionWriter.kt$IvyTransactionWriter$WriteResult.PendingMatch(tx.id.value)</ID>
+    <ID>MultiLineIfElse:TransactionClassifier.kt$TransactionClassifier$ClassificationSource.LEARNED_MERCHANT</ID>
+    <ID>MultiLineIfElse:TransactionClassifier.kt$TransactionClassifier$ClassificationSource.USER_RULE</ID>
+    <ID>NoUnusedImports:AccountExternalIdentifierEntity.kt$com.ivy.data.db.sms.AccountExternalIdentifierEntity.kt</ID>
+    <ID>NoUnusedImports:SmsIngestionCoordinator.kt$com.ivy.sms.ingest.SmsIngestionCoordinator.kt</ID>
+    <ID>NoUnusedImports:TransferReconciler.kt$com.ivy.sms.ingest.TransferReconciler.kt</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:DeduplicationService.kt$DeduplicationService.Result.New$/** Not imported yet; [dedupKey] is the key to store. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:IvyTransactionWriter.kt$IvyTransactionWriter.WriteResult.PendingMatch$/** Single-leg transfer stored pending counterpart match. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:IvyTransactionWriter.kt$IvyTransactionWriter.WriteResult.PendingNeedsAccount$/** No Ivy account could be resolved — needs user mapping. */</ID>
+    <ID>Wrapping:CbeSmsParser.kt$CbeSmsParser$(</ID>
+    <ID>Wrapping:DashenSmsParser.kt$DashenSmsParser$(</ID>
   </CurrentIssues>
 </SmellBaseline>

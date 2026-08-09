@@ -71,7 +71,7 @@ data class EditPlannedScreen(
 
     fun mandatoryFilled(): Boolean {
         return amount != null && amount > 0.0 &&
-                accountId != null
+            accountId != null
     }
 }
 
@@ -145,3 +145,25 @@ data object ReleasesScreen : Screen
 data object DisclaimerScreen : Screen
 
 data object PollScreen : Screen
+
+data object SmsFinanceScreen : Screen {
+    override val isLegacy: Boolean
+        get() = true
+}
+
+data object SmsAccountLinkingScreen : Screen {
+    override val isLegacy: Boolean
+        get() = true
+}
+
+data object SmsImportHistoryScreen : Screen {
+    override val isLegacy: Boolean
+        get() = true
+}
+
+data class SmsReviewScreen(
+    val importRecordId: java.util.UUID
+) : Screen {
+    override val isLegacy: Boolean
+        get() = true
+}
