@@ -28,10 +28,10 @@ object KtorClientModule {
             }
 
             install(Logging) {
-                level = LogLevel.BODY
+                level = LogLevel.NONE
                 logger = object : Logger {
                     override fun log(message: String) {
-                        Timber.d(message)
+                        Timber.v(message)
                     }
                 }
             }

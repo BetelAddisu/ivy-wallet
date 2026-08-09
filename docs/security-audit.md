@@ -27,7 +27,7 @@ No Critical or High findings. Two Medium findings were fixed in this change:
 | F4 | `SmsReceiver` uses `runBlocking` on the main thread | Low | Accepted (documented) |
 | F5 | No Room database encryption | Informational | Accepted (documented) |
 | F6 | Crashlytics active in the app (pre-existing) | Informational | Verified isolated |
-| F7 | `usesCleartextTraffic="true"` (pre-existing) | Informational | Accepted (documented) |
+| F7 | `usesCleartextTraffic="true"` (pre-existing) | Informational | **Fixed** (§12.1 R1) |
 
 ---
 
@@ -251,10 +251,9 @@ Documented for a future hardening pass.
 
 - `google-services.json` contains Google's public Android API keys, which are
   designed to be embedded in the APK and are not secret leaks. No action.
-- `usesCleartextTraffic="true"` (F7) is a pre-existing Ivy setting that
-  permits HTTP traffic. The SMS pipeline does not use the network, so this
-  does not affect the feature. Changing it globally risks breaking existing
-  Ivy HTTP endpoints and is out of scope.
+- `usesCleartextTraffic="true"` (F7) was a pre-existing Ivy setting that
+  permitted HTTP traffic. **Fixed** in the full-repo audit (§12.1 R1) — the
+  attribute is removed and all network traffic now enforces HTTPS.
 - Crashlytics (F6) is a pre-existing Ivy dependency. It is not invoked from
   any SMS code path. SMS exceptions are caught in `SmsWorker.doWork` before
   they could reach a global crash handler.
@@ -295,3 +294,199 @@ All 45 SMS module tests pass; detekt passes.
 
 The feature is safe for personal use. The two medium-severity input-validation
 gaps (amount, CBE attribution) and the suffix-extraction bug have been closed.
+
+---
+
+## 12. Full repository security audit (inherited Ivy Wallet codebase)
+
+The audit below was performed across the entire 48-module repository, not just
+the SMS module, because the application now stores sensitive financial data.
+
+### 12.1 Changes applied in this audit
+
+| # | Finding | Rating | Status |
+|---|---------|--------|--------|
+| R1 | `usesCleartextTraffic="true"` — permits HTTP traffic app-wide | Medium | **Fixed** — removed; all URLs already HTTPS |
+| R2 | `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` — declared, never used | Medium | **Fixed** — removed |
+| R3 | `DISABLE_KEYGUARD` — declared, never used | Low | **Fixed** — removed |
+| R4 | `WAKE_LOCK` — declared, never used | Low | **Fixed** — removed |
+| R5 | `com.android.alarm.permission.SET_ALARM` — declared, never used | Low | **Fixed** — removed |
+| R6 | `RECEIVE_BOOT_COMPLETED` — declared, no receiver listens | Low | **Fixed** — removed |
+| R7 | `VIBRATE` — declared, never used | Low | **Fixed** — removed |
+| R8 | `CalcIncomeExpenseAct` logged full `AccountEntity` (name + balance) | Medium | **Fixed** — logs `id=` only |
+| R9 | Ktor `LogLevel.BODY` logged full HTTP request/response bodies | Medium | **Fixed** — `LogLevel.NONE` |
+| R10 | Debug signing password hardcoded in `build.gradle.kts` | Low | **Mitigated** — env var with fallback |
+
+### 12.2 AndroidManifest security
+
+**File:** `app/src/main/AndroidManifest.xml`
+
+After this audit the app declares only the permissions it actually uses:
+
+- `INTERNET`, `ACCESS_NETWORK_STATE` — exchange-rate API, GitHub contributors API
+- `POST_NOTIFICATIONS` — transaction reminders (generic text, no amounts)
+- `READ_SMS`, `RECEIVE_SMS` — SMS ingestion (SMS module; opt-in, runtime)
+- `WRITE_EXTERNAL_STORAGE` / `READ_EXTERNAL_STORAGE` — legacy CSV export to
+  Downloads (`maxSdkVersion="28"`; min-sdk is 28, so only on API 28)
+
+`android:allowBackup="false"` is set, preventing ADB backup extraction.
+`android:usesCleartextTraffic` is no longer set (defaults to `false` on
+API 28+), enforcing HTTPS for all network traffic.
+
+### 12.3 Exported components
+
+| Component | Exported | Guard | Risk |
+|-----------|----------|-------|------|
+| `RootActivity` | yes | launcher intent | Safe — single entry point |
+| `PaymentTileService` | yes (tile) | `BIND_QUICK_SETTINGS_TILE` (system-only) | Safe — launches RootActivity |
+| `SmsReceiver` | yes | `android:permission="BROADCAST_SMS"` (system-only) | Safe — documented in §5.2 |
+
+No content providers, no other exported services or receivers.
+
+### 12.4 Network layer
+
+The Ktor HTTP client is used **only** for public exchange-rate data
+(`currency-api.pages.dev`, `cdn.jsdelivr.net`) and the GitHub contributors API
+(`api.github.com/repos/Ivy-Apps`). All endpoints use HTTPS. The client now
+logs at `LogLevel.NONE`; no request or response body is written to logcat.
+
+No WebView is used anywhere in the codebase. No custom `TrustManager` or
+hostname verifier is installed. No certificate pinning (acceptable for public
+read-only APIs).
+
+### 12.5 Firebase / Crashlytics
+
+`google-services.json` contains Google's public Android API keys, which are
+designed to be embedded in the APK (package-restricted, not a secret leak).
+Crashlytics records crash stack traces only; it does not record SMS bodies,
+account numbers, or transaction amounts (verified: Crashlytics is invoked only
+from `RootActivity` for browser-intent failures, outside the SMS path).
+
+The legacy "polls" feature (`IvyPollRepository`) sends a random UUID `deviceId`
+(not a hardware identifier) and a selected poll option to a Firestore
+collection. This is opt-in community engagement, not financial data.
+
+### 12.6 Database security
+
+Room entities use `@Insert(onConflict = REPLACE)` and bound-parameter queries
+throughout. No raw SQL concatenation with user input exists — verified across
+all DAOs. No destructive `fallbackToDestructiveMigration` is configured; every
+schema change has a proper migration. No SQLCipher encryption (documented in
+§11; deferred for a personal app).
+
+### 12.7 Backup and data export
+
+- **Backup:** uses the Storage Access Framework (SAF) — the user chooses the
+  output location. No automatic upload to any server.
+- **CSV export:** writes to a user-selected SAF location or the app's private
+  cache directory (`cacheDir`, MODE_PRIVATE).
+- **GitHub backup:** historically uploaded encrypted backups to a GitHub repo
+  using a PAT. **Fully removed** by `DisableGitHubAutoBackupMigration`, which
+  cancels the WorkManager job and deletes `GITHUB_PAT`, `GITHUB_OWNER`,
+  `GITHUB_REPO`, and `GITHUB_LAST_BACKUP_EPOCH_SEC` from DataStore. No app
+  code reads these keys anymore (verified by grep).
+- The legacy `FileUtil.saveFile` (writes to public Downloads) is deprecated
+  and unused by any active code path.
+
+### 12.8 Cryptography
+
+- `MessageDigest("SHA-256")` in `SmsParseUtils` — correct, secure algorithm
+  used for deduplication hashing.
+- No custom crypto implementation. No hardcoded encryption keys.
+- `androidx.security:security-crypto` is declared as a dependency but
+  `EncryptedSharedPreferences` / `MasterKey` are never used (dead dependency;
+  could be removed in a future cleanup).
+
+### 12.9 Logging audit
+
+| Location | Previous | Now |
+|----------|----------|-----|
+| `CalcIncomeExpenseAct` line 39 | `acc: $acc` (name + balance) | `acc: id=${acc.id}` |
+| `CalcIncomeExpenseAct` line 52 | `acc_stats: $acc - $stats` | `acc_stats: id=${acc.id}, count=${stats.size}` |
+| Ktor client | `LogLevel.BODY` + `Timber.d` | `LogLevel.NONE` + `Timber.v` |
+| SMS pipeline | `redact()` prefixes only | unchanged (good) |
+
+29 `printStackTrace()` calls remain in legacy code (low severity — writes to
+logcat, not network). Timber is tree-planted only in debug builds
+(`IvyAndroidApp` checks `BuildConfig.DEBUG`).
+
+### 12.10 SharedPrefs / DataStore
+
+All DataStore keys use `preferencesDatastore` (MODE_PRIVATE). No sensitive
+credentials are stored:
+
+- App-lock enabled flag (boolean)
+- Theme, currency, budget settings (non-sensitive)
+- `GITHUB_*` keys — removed by migration (see §12.7)
+
+### 12.11 Clipboard / screenshots / recents
+
+`FLAG_SECURE` is applied to the window when app-lock is enabled and the window
+loses focus (`onWindowFocusChanged`). This prevents screenshots and recents
+preview when the user has opted into app-lock. No clipboard writes of
+financial data were found.
+
+### 12.12 Supply chain / CI
+
+- Dependabot is configured for Gradle and GitHub Actions (weekly).
+- GitHub Actions are pinned to major versions (`@v4`).
+- No `pull_request_target` trigger is used (all PR workflows use
+  `pull_request`, which runs with fork-safe permissions).
+- The Telegram APK-upload step in `apk.yml` is gated on
+  `github.ref == 'refs/heads/main'` — fork PRs cannot access the Telegram
+  bot token.
+- Release signing uses environment-variable secrets (`SIGNING_*`), not
+  committed values.
+
+### 12.13 Signing secrets
+
+`debug.jks` (a debug-only keystore) is committed to the repository with a
+hardcoded password (`IVY7834!DEbug`). This is pre-existing. Debug keys cannot
+publish to Google Play, so the risk is limited to local impersonation. The
+password is now read from `DEBUG_STORE_PASSWORD` / `DEBUG_KEY_PASSWORD` env
+vars (with the old value as a fallback for local dev). **Recommendation:**
+rotate the debug keystore and remove `debug.jks` from version control in a
+future history-rewrite pass.
+
+### 12.14 Financial integrity
+
+- Transaction amounts flow through `PositiveDouble` validation
+  (`> 0.0` and `isFinite()`). The SMS ingestion layer adds a pre-check
+  (`isAmountSafe()`) before `PositiveDouble.unsafe()` is called.
+- No integer-overflow or rounding issues were found in amount conversion
+  (`BigDecimal` → `Double` with range check).
+- CSV import falls back to "1 year ago" for unparseable dates — low severity
+  (user-initiated, does not create phantom transactions).
+- Transfer reconciliation never merges solely on amount equality (confidence
+  score required — see §8).
+
+### 12.15 Static analysis sweep
+
+| Pattern | Found |
+|---------|-------|
+| `Runtime.exec` / `ProcessBuilder` | 0 |
+| Reflection on untrusted input | 0 |
+| `ObjectInputStream` / deserialization | 0 |
+| `WebView` / `loadUrl` / `addJavascriptInterface` | 0 |
+| Custom `TrustManager` / `HostnameVerifier` | 0 |
+| `setJavaScriptEnabled(true)` | 0 |
+| `clipboard` writes of financial data | 0 |
+
+### 12.16 Validation results
+
+| Check | Result |
+|-------|--------|
+| `./gradlew assembleDebug` | ✅ BUILD SUCCESSFUL |
+| `./gradlew detekt` | ✅ BUILD SUCCESSFUL |
+| `./gradlew test` (app modules) | ✅ 818 tests, 0 failures |
+| `./gradlew :app:lintDebug` | ✅ BUILD SUCCESSFUL |
+
+### 12.17 Residual risk (full repository)
+
+| Risk | Severity | Status |
+|------|----------|--------|
+| `debug.jks` + password in git history | Low | Mitigated (env var); rotate recommended |
+| No Room DB encryption (SQLCipher) | Low | Accepted (personal app; `allowBackup=false`) |
+| 29 `printStackTrace()` in legacy code | Low | Accepted (logcat only) |
+| `security-crypto` dependency unused | Informational | Remove in future cleanup |
+| Firebase API key in APK | Informational | By design (package-restricted) |

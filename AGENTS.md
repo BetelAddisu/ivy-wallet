@@ -98,3 +98,33 @@
   malformed, oversize, zero/huge amount, invalid date, URL, Unicode, dedup.
 - Detekt: the `ReturnCount` rule limits functions to 2 returns — write
   boolean guards as a single `return a && b && c` expression.
+
+## Full repository security audit phase (added)
+- Extends the SMS audit to the entire inherited Ivy Wallet codebase (48 modules).
+- Full findings in `docs/security-audit.md` §12.
+- **Fixed (R1):** Removed `android:usesCleartextTraffic="true"` — all network
+  endpoints already use HTTPS; now enforced app-wide (defaults false on API 28+).
+- **Fixed (R2-R7):** Removed 6 unused Android permissions — `ACCESS_FINE_LOCATION`,
+  `ACCESS_COARSE_LOCATION`, `DISABLE_KEYGUARD`, `WAKE_LOCK`, `SET_ALARM`,
+  `RECEIVE_BOOT_COMPLETED`, `VIBRATE`. Reduces permission surface; none were
+  referenced in any Kotlin code.
+- **Fixed (R8):** `CalcIncomeExpenseAct` was logging full `AccountEntity`
+  (account name + balance) via Timber — changed to log only `id=${acc.id}`.
+- **Fixed (R9):** Ktor client was `LogLevel.BODY` + `Timber.d` — logged full
+  HTTP request/response bodies to logcat. Changed to `LogLevel.NONE`.
+- **Mitigated (R10):** Debug signing password was hardcoded in
+  `app/build.gradle.kts` — now reads `DEBUG_STORE_PASSWORD`/`DEBUG_KEY_PASSWORD`
+  env vars (with old value as fallback). `debug.jks` is still in git history;
+  rotate recommended in a future history rewrite.
+- **Verified:** GitHub backup feature (which uploaded encrypted DB to a GitHub
+  repo via PAT) is fully disabled by `DisableGitHubAutoBackupMigration` — no app
+  code reads `GITHUB_PAT` anymore.
+- **Verified:** No WebView, no `Runtime.exec`, no reflection on untrusted input,
+  no deserialization, no custom TrustManager anywhere in the codebase.
+- **Verified:** All Room DAOs use bound parameters (no SQL injection); no
+  destructive migration fallback.
+- **Accepted:** No SQLCipher DB encryption (personal app; `allowBackup="false"`).
+  29 `printStackTrace()` calls in legacy code (logcat only, low severity).
+- CI: Java 17 toolchain required by `ci-actions` modules; if unavailable, exclude
+  them: `-x :ci-actions:*:test -x :ci-actions:*:compileTestJava`.
+- Validation: 818 tests pass, detekt green, lint green, assembleDebug succeeds.

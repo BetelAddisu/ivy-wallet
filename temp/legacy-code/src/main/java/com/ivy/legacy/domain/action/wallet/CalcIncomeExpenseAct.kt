@@ -36,7 +36,7 @@ class CalcIncomeExpenseAct @Inject constructor(
             )
         )
     } thenMap { (acc, trns) ->
-        Timber.i("acc: $acc, trns = ${trns.size}")
+        Timber.i("acc: id=${acc.id}, trns=${trns.size}")
         Pair(
             acc,
             foldTransactions(
@@ -49,7 +49,7 @@ class CalcIncomeExpenseAct @Inject constructor(
             )
         )
     } thenMap { (acc, stats) ->
-        Timber.i("acc_stats: $acc - $stats")
+        Timber.i("acc_stats: id=${acc.id}, count=${stats.size}")
         stats.map {
             exchangeAct(
                 ExchangeAct.Input(

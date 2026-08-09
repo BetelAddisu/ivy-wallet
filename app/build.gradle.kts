@@ -30,9 +30,9 @@ android {
     signingConfigs {
         getByName("debug") {
             storeFile = file("../debug.jks")
-            storePassword = "IVY7834!DEbug"
-            keyAlias = "debug"
-            keyPassword = "IVY7834!DEbug"
+            storePassword = System.getenv("DEBUG_STORE_PASSWORD") ?: "IVY7834!DEbug"
+            keyAlias = System.getenv("DEBUG_KEY_ALIAS") ?: "debug"
+            keyPassword = System.getenv("DEBUG_KEY_PASSWORD") ?: "IVY7834!DEbug"
         }
 
         create("release") {
