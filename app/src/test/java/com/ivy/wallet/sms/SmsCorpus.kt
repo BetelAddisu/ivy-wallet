@@ -336,8 +336,9 @@ class SmsCorpusGenerator(private val now: Instant, seed: Int = 42) {
                     "Your current balance is ETB ${comma(bal)}."
             )
         } else if (random.nextInt(4) == 0) {
+            // Assumed: Dashen words withdrawals like CBE (no real sample yet).
             val a = money(listOf("300.00", "500.00").random(random))
-            val total = a + money("19.20")
+            val total = a + money("16.80")
             val bal = debit(p, total)
             add(
                 t,
@@ -346,9 +347,9 @@ class SmsCorpusGenerator(private val now: Instant, seed: Int = 42) {
                 total.negate(),
                 bal,
                 null,
-                "Dear Customer, your account 5387****011 has been debited with ETB ${comma(a)} " +
-                    "on ${DASHEN_ISO.format(t)} for ATM cash withdrawal. A service fee of ETB 16, VAT of ETB 2.4 " +
-                    "and DRRF fee of ETB 0.8 have been applied. Your current balance is ETB ${comma(bal)}.",
+                "Dear Customer, your account 5387****011 has been debited with ETB " +
+                    "${total.stripTrailingZeros().toPlainString()} including Service charge ETB14.00ETB0.70 and " +
+                    "VAT(15%) ETB2.10. Your current balance is ETB ${comma(bal)}.",
                 toCash = a,
             )
         } else {

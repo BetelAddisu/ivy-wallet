@@ -112,6 +112,15 @@ object SmsFixtures {
                 "The service charge is ETB 5, VAT (15%) ETB 0.75 and DRRF (5%) ETB 0.25. " +
                 "Your current balance is ETB 50.87."
 
+        /**
+         * NOT a real SMS yet: the owner expects Dashen withdrawals to follow CBE's
+         * "including Service charge" format. Replace with a real one when available.
+         */
+        const val ASSUMED_ATM_WITHDRAWAL =
+            "Dear Customer, your account 5387****011 has been debited with ETB 2016.8 including " +
+                "Service charge ETB14.00ETB0.70 and VAT(15%) ETB2.10. Your current balance is ETB 3,120.45. " +
+                "Thank you for banking with Dashen Bank."
+
         const val GENERIC_DEBIT =
             "Dear Customer, your account 5387****011 has been debited with ETB 4,000.00 " +
                 "on 2026-03-06 at 06:46:54. A service fee of ETB 16, VAT of ETB 2.4 and " +

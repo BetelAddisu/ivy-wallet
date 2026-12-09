@@ -53,7 +53,9 @@ two long SMS design docs. Default currency is ETB (`getDefaultFIATCurrency`).
   to = amount). Also a bare UNKNOWN_DEBIT with fees, no counterparty and a
   round (×100) amount: real CBE ATM/branch SMS look like that ("debited with
   ETB 4016.8 including Service charge ETB14.00ETB0.70 and VAT(15%) ETB2.10";
-  fixtures `Cbe.ATM_WITHDRAWAL`/`BRANCH_WITHDRAWAL`). Fix-ups:
+  fixtures `Cbe.ATM_WITHDRAWAL`/`BRANCH_WITHDRAWAL`; the "including" fees are
+  read by `SmsParseUtils.extractIncludedFees`, also used by Dashen, whose
+  format is ASSUMED to match CBE: `Dashen.ASSUMED_ATM_WITHDRAWAL` is not real). Fix-ups:
   `undoCashWithdrawal` ("Not cash" notification button) and
   `markCashWithdrawal` ("Cash withdrawal" chip). Notes: `SmsImporter.noteOf`
   (SMS "Reason:/Remark:…"), `addNote(recordId, note)` (notification reply via
@@ -128,5 +130,5 @@ two long SMS design docs. Default currency is ETB (`getDefaultFIATCurrency`).
   requires a CBE marker; only normalized merchant keys stored, never full
   account numbers.
 - CI: `ci-actions` modules need a Java 17 toolchain; exclude if missing.
-- Validation (Dec 2026): 478 debug unit tests pass (21 modules), detekt green,
+- Validation (Dec 2026): 480 debug unit tests pass (21 modules), detekt green,
   lintDebug green, assembleDebug succeeds.

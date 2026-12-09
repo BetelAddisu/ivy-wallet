@@ -65,4 +65,16 @@ class DashenSmsParserTest {
         parsed.sourceAccountIdentifier shouldNotBe null
         parsed.sourceAccountIdentifier!!.contains("011") shouldBe true
     }
+
+    @Test
+    fun `withdrawal in the CBE-style format has its fees taken out of the amount`() {
+        val parsed = parser.parse(sms(SmsFixtures.Dashen.ASSUMED_ATM_WITHDRAWAL)).shouldNotBeNull()
+        parsed.type shouldBe FinancialTransactionType.UNKNOWN_DEBIT
+        parsed.amount.toDouble() shouldBe 2000.0
+        parsed.fee!!.toDouble() shouldBe 14.0
+        parsed.disasterRecoveryFee!!.toDouble() shouldBe 0.7
+        parsed.vat!!.toDouble() shouldBe 2.1
+        parsed.totalAmount!!.toDouble() shouldBe 2016.8
+        parsed.balanceAfter!!.toDouble() shouldBe 3120.45
+    }
 }

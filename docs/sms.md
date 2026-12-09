@@ -54,9 +54,13 @@ save.
   ETB14.00ETB0.70 and VAT(15%) ETB2.10`. A wrong guess: **Not cash** on the
   notification makes it an expense to categorize; the other way round, the
   **Cash withdrawal** chip on "What was this?".
-- **Fees inside the amount** (CBE "including Service charge …"): the parser
+- **Fees inside the amount** ("including Service charge …"): the parser
   splits the stated amount into principal + service charge + DRRF (the second
-  number, 5% of the charge) + VAT.
+  number, 5% of the charge; confirmed by the owner) + VAT
+  (`SmsParseUtils.extractIncludedFees`, used by CBE and Dashen). Dashen has no
+  real sample yet: the owner expects it to match CBE's wording
+  (`SmsFixtures.Dashen.ASSUMED_ATM_WITHDRAWAL`); swap in a real SMS when one
+  arrives.
 - **Notes**: if the SMS carries one (`Reason: …`, `Remark: …`, `Narration: …`,
   `Comment: …`, `Purpose: …`) it becomes the transaction's description
   (shown under the title in Ivy's lists) and is also used to guess the

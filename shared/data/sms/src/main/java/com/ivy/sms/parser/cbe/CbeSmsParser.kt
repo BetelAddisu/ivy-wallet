@@ -171,47 +171,20 @@ class CbeSmsParser @Inject constructor() : FinancialSmsParser {
         val m = regex.find(body) ?: return null
         val account = m.groupValues[1]
         val stated = extractAmount(m.groupValues[2]) ?: return null
-        val fees = extractIncludedFees(body)
-        val feeSum = listOfNotNull(fees?.serviceCharge, fees?.drrf, fees?.vat).fold(BigDecimal.ZERO, BigDecimal::add)
-        // The stated amount already contains the fees: principal = stated − fees.
-        val included = fees != null && feeSum.signum() > 0 && feeSum < stated
+        // "... with ETB 4016.8 including Service charge ...": the fees are inside the amount.
+        val included = SmsParseUtils.extractIncludedFees(body, stated)
         return parsed(
             type = FinancialTransactionType.UNKNOWN_DEBIT,
-            amount = if (included) stated - feeSum else stated,
+            amount = included?.principal ?: stated,
             sourceAccountIdentifier = account,
-            fee = fees?.serviceCharge?.takeIf { included },
-            vat = fees?.vat?.takeIf { included },
-            disasterRecoveryFee = fees?.drrf?.takeIf { included },
-            totalAmount = stated.takeIf { included },
+            fee = included?.serviceCharge,
+            vat = included?.vat,
+            disasterRecoveryFee = included?.disasterRecovery,
+            totalAmount = included?.total,
             balanceAfter = extractBalance(body),
             hash = hash,
             confidence = ParseConfidence.MEDIUM
         )
-    }
-
-    /**
-     * "including Service charge ETB14.00ETB0.70 and VAT(15%) ETB2.10": the first
-     * number after "Service charge" is the charge, a second one is the 5% disaster
-     * recovery fee (14.00 × 5% = 0.70); then the VAT.
-     */
-    private fun extractIncludedFees(body: String): CbeFees? {
-        val start = Regex("including\\s*Service charge", RegexOption.IGNORE_CASE).find(body) ?: return null
-        val rest = body.substring(start.range.last + 1)
-        val vatMatch = Regex("VAT\\s*\\(?\\s*15\\s*%\\s*\\)?", RegexOption.IGNORE_CASE).find(rest)
-        val chargeText = rest.substring(0, vatMatch?.range?.first ?: minOf(rest.length, MAX_FEE_TEXT))
-        val charges = NUMBER.findAll(chargeText).mapNotNull { extractAmount(it.value) }.toList()
-        val vat = vatMatch?.let { NUMBER.find(rest.substring(it.range.last + 1))?.value }?.let { extractAmount(it) }
-        return CbeFees(
-            serviceCharge = charges.getOrNull(0),
-            vat = vat,
-            drrf = charges.getOrNull(1),
-            total = null,
-        )
-    }
-
-    private companion object {
-        val NUMBER = Regex("[0-9][0-9,]*(?:\\.[0-9]+)?")
-        const val MAX_FEE_TEXT = 60
     }
 
     private data class CbeFees(

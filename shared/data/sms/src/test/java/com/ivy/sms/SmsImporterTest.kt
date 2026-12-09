@@ -308,6 +308,16 @@ class SmsImporterTest {
     }
 
     @Test
+    fun `a Dashen withdrawal in the same format also goes to Cash`() = runTest {
+        val result = importer.import(sms(SmsFixtures.Dashen.ASSUMED_ATM_WITHDRAWAL, "DashenBank"), emptySet())
+        val transfer = (result as SmsImporter.Result.Imported).transaction.shouldBeInstanceOf<Transfer>()
+        result.parsed.provider shouldBe FinancialProvider.DASHEN
+        transfer.fromValue.amount.value shouldBe (2016.80 plusOrMinus 0.001)
+        transfer.toValue.amount.value shouldBe (2000.0 plusOrMinus 0.001)
+        transfer.description?.value shouldBe "fees ETB 14.70 · VAT ETB 2.10"
+    }
+
+    @Test
     fun `a bare debit with an odd amount or no fee is still asked about`() = runTest {
         val odd = SmsFixtures.Cbe.BRANCH_WITHDRAWAL.replace("5011.50", "4361.50")
         val result = importer.import(sms(odd, "CBE"), emptySet())
