@@ -6,6 +6,8 @@ Nothing is uploaded.
 
 ## First run
 
+![Setup steps and the "What was this?" screen](sms-screens.png)
+
 Onboarding → pick currency → **Set up from SMS** (`SmsSetupScreen`):
 
 1. Ask for `READ_SMS` + `RECEIVE_SMS` (+ notifications on Android 13+).
