@@ -43,14 +43,37 @@ fun BoxWithConstraintsScope.CategorizeScreen(modifier: Modifier = Modifier) {
     val vm: CategorizeViewModel = viewModel()
     val nav = navigation()
 
+    CategorizeContent(
+        loading = vm.loading,
+        pending = vm.items,
+        categories = vm.categories,
+        onBack = { nav.back() },
+        onPick = vm::pick,
+        onSkip = vm::skip,
+        modifier = modifier,
+    )
+}
+
+/** Stateless: also rendered by the screenshot tests. */
+@Suppress("LongParameterList")
+@Composable
+fun CategorizeContent(
+    loading: Boolean,
+    pending: ImmutableList<SmsImporter.Pending>,
+    categories: ImmutableList<Category>,
+    onBack: () -> Unit,
+    onPick: (SmsImporter.Pending, Category) -> Unit,
+    onSkip: (SmsImporter.Pending) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     ColumnRoot(modifier) {
-        IvyToolbar(onBack = { nav.back() }) {
+        IvyToolbar(onBack = onBack) {
             Spacer(Modifier.width(8.dp))
             Text(text = "What was this?", style = UI.typo.h2.style(fontWeight = FontWeight.Bold))
         }
         when {
-            vm.loading -> Unit
-            vm.items.isEmpty() -> Text(
+            loading -> Unit
+            pending.isEmpty() -> Text(
                 modifier = Modifier.padding(24.dp),
                 text = "All caught up. Ivy will ask again when it isn't sure about a new SMS.",
                 style = UI.typo.b2.style(color = UI.colors.gray),
@@ -63,12 +86,12 @@ fun BoxWithConstraintsScope.CategorizeScreen(modifier: Modifier = Modifier) {
                         style = UI.typo.c.style(color = UI.colors.gray),
                     )
                 }
-                items(vm.items, key = { it.recordId }) { item ->
+                items(pending, key = { it.recordId }) { item ->
                     PendingCard(
                         item = item,
-                        categories = vm.categories,
-                        onPick = { vm.pick(item, it) },
-                        onSkip = { vm.skip(item) },
+                        categories = categories,
+                        onPick = { onPick(item, it) },
+                        onSkip = { onSkip(item) },
                     )
                 }
                 item { Spacer(Modifier.height(48.dp)) }

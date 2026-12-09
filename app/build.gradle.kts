@@ -106,6 +106,12 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+
     lint {
         disable += "ComposeViewModelInjection"
         checkDependencies = true
@@ -178,6 +184,10 @@ dependencies {
 
     testImplementation(libs.bundles.testing)
     testImplementation(libs.androidx.work.testing)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.hilt.android.testing)
+    testImplementation(libs.androidx.test.core)
+    kspTest(libs.hilt.compiler)
 
     lintChecks(libs.slack.lint.compose)
 }

@@ -5,9 +5,11 @@ import java.math.RoundingMode
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
 import java.util.Locale
 
 /**
@@ -155,17 +157,12 @@ internal object SmsParseUtils {
      * @param zone time zone to interpret the local wall-clock time in
      * (Ethiopia/Addis_Ababa by default).
      */
-    fun extractDateTime(text: String, zone: ZoneId = ZoneId.of("Africa/Addis_Ababa")): Instant? {
-        val patterns = listOf(
-            "yyyy-MM-dd HH:mm:ss",
-            "dd/MM/yyyy HH:mm:ss",
-            "d/M/yyyy HH:mm:ss",
-            "dd/MM/yyyy 'at' hh:mm:ss a",
-            "d/M/yyyy 'at' hh:mm:ss a",
-            "d/M/yy",
-            "dd/MM/yy"
-        )
+    private fun caseInsensitive(pattern: String): DateTimeFormatter = DateTimeFormatterBuilder()
+        .parseCaseInsensitive()
+        .appendPattern(pattern)
+        .toFormatter(Locale.US)
 
+    fun extractDateTime(text: String, zone: ZoneId = ZoneId.of("Africa/Addis_Ababa")): Instant? {
         // Try full date-time patterns first
         val dateTimeRegexes = listOf(
             Regex("(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})"),
@@ -175,16 +172,16 @@ internal object SmsParseUtils {
         )
 
         for ((regex, pattern) in dateTimeRegexes.zip(
-            listOf("yyyy-MM-dd HH:mm:ss", "dd/MM/yyyy HH:mm:ss", "dd/MM/yyyy 'at' hh:mm:ss a", null)
+            listOf("yyyy-MM-dd H:mm:ss", "d/M/yyyy H:mm:ss", "d/M/yyyy 'at' h:mm:ss a", null)
         )) {
             val m = regex.find(text)
             if (m != null) {
                 val dateStr = m.groupValues[1]
                 val timeStr = if (m.groupValues.size > 2) m.groupValues[2] else null
                 if (pattern != null) {
+                    // Keep the time of day: same-day SMS must stay in order.
                     runCatching {
-                        LocalDate.parse(dateStr, DateTimeFormatter.ofPattern(pattern, Locale.US))
-                            .atTime(LocalTime.MIDNIGHT)
+                        LocalDateTime.parse(dateStr, caseInsensitive(pattern))
                     }
                 } else {
                     // dd/MM/yy + h:mm a

@@ -100,7 +100,11 @@ datastore = { module = "androidx.datastore:datastore-preferences", version = "1.
 # Hilt
 hilt = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt-work = { module = "androidx.hilt:hilt-work", version = "1.2.0" }
+hilt-android-testing = { module = "com.google.dagger:hilt-android-testing", version.ref = "hilt" }
+robolectric = { module = "org.robolectric:robolectric", version = "4.13" }
 hilt-compiler = { module = "com.google.dagger:hilt-android-compiler", version.ref = "hilt" }
+# Generates the @HiltWorker factories; without it WorkManager cannot create SmsWorker.
+hilt-androidx-compiler = { module = "androidx.hilt:hilt-compiler", version = "1.2.0" }
 hilt-gradle-plugin = { module = "com.google.dagger:hilt-android-gradle-plugin", version.ref = "hilt" }
 
 # Google

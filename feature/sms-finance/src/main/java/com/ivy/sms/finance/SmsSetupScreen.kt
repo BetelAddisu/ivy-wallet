@@ -51,8 +51,31 @@ fun BoxWithConstraintsScope.SmsSetupScreen(modifier: Modifier = Modifier) {
         if (!vm.back()) nav.back()
     }
 
+    SmsSetupContent(
+        state = vm,
+        onBack = { if (!vm.back()) nav.back() },
+        onAllow = { permissions.launch(smsPermissions()) },
+        onCategorize = {
+            nav.back()
+            nav.navigateTo(CategorizeScreen)
+        },
+        onFinish = { nav.back() },
+        modifier = modifier,
+    )
+}
+
+/** Stateless: also rendered by the screenshot tests. */
+@Composable
+fun SmsSetupContent(
+    state: SmsSetupState,
+    onBack: () -> Unit,
+    onAllow: () -> Unit,
+    onCategorize: () -> Unit,
+    onFinish: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     ColumnRoot(modifier) {
-        IvyToolbar(onBack = { if (!vm.back()) nav.back() }) {
+        IvyToolbar(onBack = onBack) {
             Spacer(Modifier.width(8.dp))
             Text(text = "Set up from SMS", style = UI.typo.h2.style(fontWeight = FontWeight.Bold))
         }
@@ -62,24 +85,14 @@ fun BoxWithConstraintsScope.SmsSetupScreen(modifier: Modifier = Modifier) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
         ) {
-            when (vm.step) {
-                SetupStep.INTRO -> Intro(
-                    onAllow = { permissions.launch(smsPermissions()) },
-                    onSkip = vm::skipSms,
-                )
+            when (state.step) {
+                SetupStep.INTRO -> Intro(onAllow = onAllow, onSkip = state::skipSms)
                 SetupStep.SCANNING -> Loading("Reading your bank SMS…")
-                SetupStep.ACCOUNTS -> Accounts(vm)
-                SetupStep.CASH -> Cash(vm)
-                SetupStep.NET_WORTH -> NetWorth(vm)
+                SetupStep.ACCOUNTS -> Accounts(state)
+                SetupStep.CASH -> Cash(state)
+                SetupStep.NET_WORTH -> NetWorth(state)
                 SetupStep.SAVING -> Loading("Importing your transactions…")
-                SetupStep.DONE -> Done(
-                    vm = vm,
-                    onCategorize = {
-                        nav.back()
-                        nav.navigateTo(CategorizeScreen)
-                    },
-                    onFinish = { nav.back() },
-                )
+                SetupStep.DONE -> Done(state = state, onCategorize = onCategorize, onFinish = onFinish)
             }
         }
     }
@@ -108,22 +121,22 @@ private fun Intro(onAllow: () -> Unit, onSkip: () -> Unit, modifier: Modifier = 
 }
 
 @Composable
-private fun Accounts(vm: SmsSetupViewModel, modifier: Modifier = Modifier) {
+private fun Accounts(state: SmsSetupState, modifier: Modifier = Modifier) {
     Column(modifier) {
-        Title("We found ${vm.accounts.size} account${if (vm.accounts.size == 1) "" else "s"}")
+        Title("We found ${state.accounts.size} account${if (state.accounts.size == 1) "" else "s"}")
         Body("Check the balances. Fix any that look wrong, or untick accounts you don't want.")
         Spacer(Modifier.height(16.dp))
-        vm.accounts.forEach { account ->
+        state.accounts.forEach { account ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 6.dp)
                     .background(UI.colors.medium, UI.shapes.r4)
-                    .clickable { vm.toggle(account.provider) }
+                    .clickable { state.toggle(account.provider) }
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(checked = account.included, onCheckedChange = { vm.toggle(account.provider) })
+                Checkbox(checked = account.included, onCheckedChange = { state.toggle(account.provider) })
                 Column(Modifier.weight(1f)) {
                     Text(account.provider.displayName, style = UI.typo.b1.style(fontWeight = FontWeight.Bold))
                     Text("${account.messages} SMS", style = UI.typo.c.style(color = UI.colors.gray))
@@ -131,7 +144,7 @@ private fun Accounts(vm: SmsSetupViewModel, modifier: Modifier = Modifier) {
                 OutlinedTextField(
                     modifier = Modifier.width(140.dp),
                     value = account.balanceText,
-                    onValueChange = { vm.setBalance(account.provider, it) },
+                    onValueChange = { state.setBalance(account.provider, it) },
                     enabled = account.included,
                     singleLine = true,
                     placeholder = { Text("Balance") },
@@ -141,51 +154,51 @@ private fun Accounts(vm: SmsSetupViewModel, modifier: Modifier = Modifier) {
             }
         }
         Spacer(Modifier.height(24.dp))
-        PrimaryButton("Next", vm::next)
+        PrimaryButton("Next", state::next)
     }
 }
 
 @Composable
-private fun Cash(vm: SmsSetupViewModel, modifier: Modifier = Modifier) {
+private fun Cash(state: SmsSetupState, modifier: Modifier = Modifier) {
     Column(modifier) {
         Title("How much cash do you have?")
         Body("Money in your wallet or at home. You can change it later.")
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(
             modifier = Modifier.fillMaxWidth(),
-            value = vm.cashText,
-            onValueChange = vm::setCash,
+            value = state.cashText,
+            onValueChange = state::setCash,
             singleLine = true,
             placeholder = { Text("0") },
             suffix = { Text("ETB") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         )
         Spacer(Modifier.height(24.dp))
-        PrimaryButton("Next", vm::next)
+        PrimaryButton("Next", state::next)
     }
 }
 
 @Composable
-private fun NetWorth(vm: SmsSetupViewModel, modifier: Modifier = Modifier) {
+private fun NetWorth(state: SmsSetupState, modifier: Modifier = Modifier) {
     Column(modifier) {
         Body("Your net worth")
         Text(
-            text = "ETB ${vm.netWorth.money()}",
+            text = "ETB ${state.netWorth.money()}",
             style = UI.typo.h1.style(fontWeight = FontWeight.ExtraBold),
         )
         Spacer(Modifier.height(16.dp))
-        vm.accounts.filter { it.included }.forEach {
+        state.accounts.filter { it.included }.forEach {
             Line(it.provider.displayName, it.balance?.money() ?: "—")
         }
-        Line("Cash", (vm.cashText.toAmountOrNull() ?: 0.0).money())
+        Line("Cash", (state.cashText.toAmountOrNull() ?: 0.0).money())
         Spacer(Modifier.height(32.dp))
-        PrimaryButton("Looks right, start", vm::finish)
+        PrimaryButton("Looks right, start", state::finish)
     }
 }
 
 @Composable
 private fun Done(
-    vm: SmsSetupViewModel,
+    state: SmsSetupState,
     onCategorize: () -> Unit,
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
@@ -194,14 +207,14 @@ private fun Done(
         Title("You're all set")
         Body(
             buildString {
-                append("Net worth: ETB ${vm.netWorth.money()}\n")
-                if (vm.imported > 0) append("${vm.imported} transactions imported from SMS.\n")
+                append("Net worth: ETB ${state.netWorth.money()}\n")
+                if (state.imported > 0) append("${state.imported} transactions imported from SMS.\n")
                 append("New bank SMS will be recorded automatically.")
             }
         )
         Spacer(Modifier.height(32.dp))
-        if (vm.needCategory > 0) {
-            PrimaryButton("Categorize ${vm.needCategory} transactions", onCategorize)
+        if (state.needCategory > 0) {
+            PrimaryButton("Categorize ${state.needCategory} transactions", onCategorize)
             Spacer(Modifier.height(12.dp))
             SecondaryButton("Later", onFinish)
         } else {

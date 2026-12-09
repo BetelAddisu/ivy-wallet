@@ -248,7 +248,7 @@ class SmsImporter @Inject constructor(
             currency = r.currency,
             isIncome = trn is Income,
             time = trn.time,
-            provider = r.provider,
+            provider = FinancialProvider.entries.firstOrNull { it.name == r.provider }?.displayName ?: r.provider,
         )
     }
 
@@ -303,7 +303,7 @@ class SmsImporter @Inject constructor(
         category: CategoryId?,
     ): Transaction {
         val id = TransactionId(UUID.randomUUID())
-        val time = parsed.timestamp ?: message.receivedAt
+        val time = timeOf(parsed, message)
         val asset = AssetCode.from(parsed.currency).getOrNull() ?: ETB
         val value = PositiveValue(PositiveDouble.unsafe(totalOf(parsed).toDouble()), asset)
         val title = text(titleOf(parsed))
@@ -343,7 +343,7 @@ class SmsImporter @Inject constructor(
         provider = parsed.provider.name,
         transactionReference = parsed.transactionId,
         rawMessageHash = parsed.rawMessageHash,
-        smsReceivedAt = parsed.timestamp ?: message.receivedAt,
+        smsReceivedAt = timeOf(parsed, message),
         dedupKey = dedupKey,
         importedTransactionId = transactionId,
         status = if (needsCategory) STATUS_NEEDS_CATEGORY else STATUS_IMPORTED,
@@ -374,6 +374,17 @@ class SmsImporter @Inject constructor(
         private val MAX_AMOUNT = BigDecimal.valueOf(1_000_000_000L)
         private val ETB = AssetCode.unsafe("ETB")
 
+        /**
+         * The time printed in the SMS, unless it's missing or later than the SMS
+         * arrived (a misread date must never push money into the future, where
+         * Ivy doesn't count it in the balance).
+         */
+        fun timeOf(parsed: ParsedFinancialTransaction, message: SmsMessage): Instant =
+            parsed.timestamp?.takeIf { !it.isAfter(message.receivedAt.plus(CLOCK_SKEW)) }
+                ?: message.receivedAt
+
+        private val CLOCK_SKEW = java.time.Duration.ofMinutes(10)
+
         /** What actually left/entered the account: principal + fees. */
         fun totalOf(parsed: ParsedFinancialTransaction): BigDecimal {
             parsed.totalAmount?.takeIf { it >= parsed.amount }?.let { return it }
@@ -382,6 +393,24 @@ class SmsImporter @Inject constructor(
             val debit = parsed.type != FinancialTransactionType.INCOME &&
                 parsed.type != FinancialTransactionType.UNKNOWN_CREDIT
             return if (debit) parsed.amount + fees else parsed.amount
+        }
+
+        /** [totalOf] signed by its effect on the account: + money in, − money out. */
+        fun signedTotalOf(parsed: ParsedFinancialTransaction): BigDecimal {
+            val credit = parsed.type == FinancialTransactionType.INCOME ||
+                parsed.type == FinancialTransactionType.UNKNOWN_CREDIT
+            return if (credit) totalOf(parsed) else totalOf(parsed).negate()
+        }
+
+        /**
+         * The account balance now: the newest balance an SMS states plus every
+         * later transaction (some SMS, e.g. telebirr airtime, state no balance).
+         * [parsed] is oldest first. Null when no SMS states a balance.
+         */
+        fun currentBalanceOf(parsed: List<ParsedFinancialTransaction>): BigDecimal? {
+            val last = parsed.indexOfLast { it.balanceAfter != null }
+            val stated = parsed.getOrNull(last)?.balanceAfter ?: return null
+            return parsed.drop(last + 1).fold(stated) { acc, p -> acc + signedTotalOf(p) }
         }
 
         fun titleOf(parsed: ParsedFinancialTransaction): String {

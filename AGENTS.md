@@ -56,8 +56,19 @@ two long SMS design docs. Default currency is ETB (`getDefaultFIATCurrency`).
   structural `canParse` used to steal telebirr transfers from sender "127".
 - DB schema unchanged (v132); no migration needed. `transaction_matches` and
   `balance_observations` tables are now unused.
-- Tests: parser tests + `CategorizerTest` + `SmsImporterTest` (mockk fakes;
-  mockk passes value-class args unwrapped, see `uuid()` helper). 66 total.
+- Tests: parser tests, `SmsDateTest`, `CategorizerTest`, `SmsImporterTest`
+  (mockk fakes; mockk passes value-class args unwrapped, see `uuid()`
+  helper), `SmsFuzzTest`. Full-app: `app/src/test/.../wallet/sms/`
+  (`SmsEndToEndTest`: Robolectric `sdk=34` + `HiltTestApplication` + real
+  Room; fake inbox via `FakeSmsProvider` on authority `sms`; corpus from
+  `SmsCorpusGenerator`). Pump the main looper (`waitUntil`) for
+  `viewModelScope` work. Screenshots: `SmsScreensPaparazziTest` (screens are
+  split into stateless `SmsSetupContent` / `CategorizeContent`).
+- `@HiltWorker` needs `androidx.hilt:hilt-compiler` (`hilt-androidx-compiler`
+  in the `ivy.hilt` convention plugin); it was missing, so WorkManager could
+  not create `SmsWorker` (or `TransactionReminderWorker`).
+- SMS dates: `SmsParseUtils.extractDateTime` keeps the time of day (used to
+  drop it); `SmsImporter.timeOf` never dates a transaction after arrival.
 - Module boundary: `sms → core` is one-way; SMS entities/DAOs live in
   `com.ivy.data.db.sms` (core) so Room sees them.
 - Sealed `Transaction` model: do NOT add fields to it.

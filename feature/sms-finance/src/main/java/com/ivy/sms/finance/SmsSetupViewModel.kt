@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -37,6 +38,23 @@ data class FoundAccount(
     val balance: Double? get() = balanceText.toAmountOrNull()
 }
 
+/** What the setup screen shows and can do; [SmsSetupViewModel] in the app, a fake in screenshots. */
+@Stable
+interface SmsSetupState {
+    val step: SetupStep
+    val accounts: List<FoundAccount>
+    val cashText: String
+    val imported: Int
+    val needCategory: Long
+    val netWorth: Double
+    fun skipSms()
+    fun toggle(provider: FinancialProvider)
+    fun setBalance(provider: FinancialProvider, text: String)
+    fun setCash(text: String)
+    fun next()
+    fun finish()
+}
+
 /**
  * First-run setup: read bank SMS → show detected accounts with their latest
  * balance → ask for cash → show net worth → import everything.
@@ -47,45 +65,45 @@ class SmsSetupViewModel @Inject constructor(
     private val importer: SmsImporter,
     private val inbox: SmsInbox,
     private val settings: SmsSettings,
-) : ViewModel() {
+) : ViewModel(), SmsSetupState {
 
-    var step by mutableStateOf(SetupStep.INTRO)
+    override var step by mutableStateOf(SetupStep.INTRO)
         private set
-    var accounts by mutableStateOf<List<FoundAccount>>(emptyList())
+    override var accounts by mutableStateOf<List<FoundAccount>>(emptyList())
         private set
-    var cashText by mutableStateOf("")
+    override var cashText by mutableStateOf("")
         private set
-    var imported by mutableIntStateOf(0)
+    override var imported by mutableIntStateOf(0)
         private set
-    var needCategory by mutableLongStateOf(0L)
+    override var needCategory by mutableLongStateOf(0L)
         private set
 
     private var messages: List<SmsMessage> = emptyList()
 
-    val netWorth: Double
+    override val netWorth: Double
         get() = accounts.filter { it.included }.sumOf { it.balance ?: 0.0 } + (cashText.toAmountOrNull() ?: 0.0)
 
     fun onPermissionResult() {
         if (hasPermission(Manifest.permission.READ_SMS)) scan() else step = SetupStep.CASH
     }
 
-    fun skipSms() {
+    override fun skipSms() {
         step = SetupStep.CASH
     }
 
-    fun toggle(provider: FinancialProvider) {
+    override fun toggle(provider: FinancialProvider) {
         update(provider) { it.copy(included = !it.included) }
     }
 
-    fun setBalance(provider: FinancialProvider, text: String) {
+    override fun setBalance(provider: FinancialProvider, text: String) {
         update(provider) { it.copy(balanceText = text) }
     }
 
-    fun setCash(text: String) {
+    override fun setCash(text: String) {
         cashText = text
     }
 
-    fun next() {
+    override fun next() {
         step = when (step) {
             SetupStep.ACCOUNTS -> SetupStep.CASH
             SetupStep.CASH -> SetupStep.NET_WORTH
@@ -108,10 +126,9 @@ class SmsSetupViewModel @Inject constructor(
         viewModelScope.launch {
             val found = withContext(Dispatchers.IO) {
                 messages = inbox.read(since = Instant.now().minus(SCAN_WINDOW))
-                // Latest message per provider wins → most recent balance.
                 val parsed = messages.mapNotNull { importer.parse(it) }
                 parsed.groupBy { it.provider }.map { (provider, list) ->
-                    val balance = list.lastOrNull { it.balanceAfter != null }?.balanceAfter
+                    val balance = SmsImporter.currentBalanceOf(list)
                     FoundAccount(
                         provider = provider,
                         messages = list.size,
@@ -125,7 +142,7 @@ class SmsSetupViewModel @Inject constructor(
         }
     }
 
-    fun finish() {
+    override fun finish() {
         step = SetupStep.SAVING
         viewModelScope.launch {
             runCatching { withContext(Dispatchers.IO) { save() } }
