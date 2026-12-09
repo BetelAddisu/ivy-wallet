@@ -17,15 +17,20 @@ Onboarding → pick currency → **Set up from SMS** (`SmsSetupScreen`):
    airtime recharges). Editable, can be unticked.
 4. Ask "How much cash do you have?"
 5. Show the net worth → **Looks right, start**:
-   - imports every parsed SMS as a transaction,
-   - adds an `Opening balance` transaction (dated just before the first SMS)
-     so each account ends up at the confirmed balance,
-   - creates a `Cash` account with the cash amount,
+   - adds one `Opening balance` transaction per account so it shows the
+     confirmed balance,
+   - creates a `Cash` account with the cash amount (`Cash on hand`),
    - turns on live import.
 
+**Past SMS are not imported as transactions.** They are only used to find the
+accounts and their balances. Importing months of history without the full
+context gave wrong totals (even negative money) and dozens of "What was
+this?" questions about old spending. Tracking starts with the next SMS.
+
 Skipped it? Home shows a "Set up from your bank SMS" card. Settings → Bank SMS
-can re-run it any time (it's idempotent: duplicates are skipped and the
-opening balance only corrects the difference).
+can re-run it any time (it's idempotent: the opening balance only corrects
+the difference). Already ran an older version that imported history? Use
+Settings → Delete all user data (or reinstall), then run setup again.
 
 ## Every new SMS
 
@@ -39,6 +44,23 @@ save.
 - If the SMS states the new balance, the account is synced to it
   (`Balance sync` transaction) so missed SMS can't make the net worth drift.
 - "You received ETB 5 airtime" is phone credit, not money, so it's ignored.
+- **ATM / cash withdrawals** (a debit whose SMS says `ATM`, `withdrawal`,
+  `withdrawn`, `cash out`, `አውጥተዋል`; not "ATM card" payments) become an Ivy
+  **transfer** from the bank account to `Cash`: the bank loses amount + fee,
+  Cash gains the amount. Not spending, no category question.
+- **Notes**: if the SMS carries one (`Reason: …`, `Remark: …`, `Narration: …`,
+  `Comment: …`, `Purpose: …`) it becomes the transaction's description
+  (shown under the title in Ivy's lists) and is also used to guess the
+  category. Otherwise the description is just the fee (`fee ETB 0.61`).
+- **Every recorded transaction notifies** (`SmsNotifier`), with an
+  **Add a note** reply (`SmsNoteReceiver`, not exported):
+  - sure: `−ETB 20.00 · Groceries` (quiet channel "Recorded from SMS"),
+  - not sure: `What was ETB 30.00?` (tap → What was this?),
+  - ATM: `ETB 1,000.00 moved to Cash`.
+  The typed note goes first in the description (replacing an earlier note,
+  keeping the fee). If the transaction still needs a category and the note
+  names one ("lunch", "taxi"), it is categorized from it, without teaching
+  the merchant rule (one person gets paid for many things).
 - The time printed in the SMS is used (Addis Ababa time, with the time of
   day), unless it is missing or later than the SMS arrived.
 - `SmsWorker` is a `@HiltWorker`: it needs `androidx.hilt:hilt-compiler`
@@ -58,7 +80,8 @@ save.
    → saved without category, user is asked: a notification
    ("What was ETB 250?"), a home card and the **What was this?** screen.
    One tap categorizes it and every other pending transaction from the same
-   merchant, and remembers it for the future.
+   merchant, and remembers it for the future. Each card has an optional note
+   field.
 
 ## Code map
 
@@ -79,7 +102,7 @@ save.
 | `CategorizerTest`, `SmsImporterTest` | keyword rules, pipeline with fakes |
 | `SmsFuzzTest` | 15k mangled/random SMS: no crash, no unsafe amount, no future date |
 | `app/.../sms/SmsCorpusParseTest` | 6-month generated inbox (`SmsCorpus.kt`) parses exactly |
-| `app/.../sms/SmsEndToEndTest` | Robolectric + real Hilt graph + real Room DB: setup wizard, balance after every SMS, net worth, categories, "What was this?", live SMS via the worker, duplicates, spam, re-running setup, skip path |
+| `app/.../sms/SmsEndToEndTest` | Robolectric + real Hilt graph + real Room DB: setup saves balances only; setup on 70% of the inbox, then the other 30% arrive live through the worker with the balance checked after each; categories, notifications, ATM → Cash, notes from the notification reply, "What was this?", missed SMS, duplicates, spam, re-running setup, skip path |
 | `SmsScreensPaparazziTest` | screenshots of every setup step and the categorize screen |
 
 Run: `./gradlew :shared:data:sms:testDebugUnitTest :app:testDebugUnitTest --tests 'com.ivy.wallet.sms.*'`

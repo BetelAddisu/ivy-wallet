@@ -17,12 +17,15 @@ import com.ivy.data.model.Expense
 import com.ivy.data.model.Income
 import com.ivy.data.model.Transaction
 import com.ivy.data.model.TransactionId
+import com.ivy.data.model.Transfer
 import com.ivy.data.model.primitive.AssetCode
 import com.ivy.data.model.primitive.NonZeroDouble
 import com.ivy.data.repository.AccountRepository
 import com.ivy.data.repository.CategoryRepository
 import com.ivy.data.repository.TransactionRepository
 import com.ivy.domain.usecase.account.AccountBalanceUseCase
+import com.ivy.sms.model.FinancialProvider
+import com.ivy.sms.model.FinancialTransactionType
 import com.ivy.sms.model.SmsMessage
 import com.ivy.sms.parser.ProviderParserRegistry
 import com.ivy.sms.parser.SmsFixtures
@@ -197,10 +200,104 @@ class SmsImporterTest {
         accounts.map { it.name.value } shouldBe listOf("Cash")
     }
 
+    @Test
+    fun `ATM withdrawal moves money to Cash, fee leaves the bank, nothing to categorize`() = runTest {
+        val body = SmsFixtures.Cbe.GENERIC_DEBIT + " ATM: CBE BOLE BRANCH"
+        val result = importer.import(sms(body, "CBE"), emptySet())
+
+        result.shouldBeInstanceOf<SmsImporter.Result.Imported>()
+        result.needsCategory shouldBe false
+        val transfer = result.transaction.shouldBeInstanceOf<Transfer>()
+        transfer.title?.value shouldBe "Cash withdrawal"
+        transfer.fromValue.amount.value shouldBe (1212.0 plusOrMinus 0.001)
+        transfer.toValue.amount.value shouldBe (1200.0 plusOrMinus 0.001)
+        val cbe = importer.accountFor(FinancialProvider.CBE)
+        balanceOf(cbe) shouldBe (-1212.0 plusOrMinus 0.001)
+        balanceOf(importer.cashAccount()) shouldBe (1200.0 plusOrMinus 0.001)
+        importer.countPending() shouldBe 0
+    }
+
+    @Test
+    fun `withdrawal wording is recognized, card payments and credits are not`() {
+        val debit = registry().parse(sms(SmsFixtures.Cbe.GENERIC_DEBIT_VARIANT, "CBE"))!!
+        val credit = registry().parse(sms(SmsFixtures.Cbe.INCOMING_TRANSFER, "CBE"))!!
+        fun type(p: com.ivy.sms.model.ParsedFinancialTransaction, body: String) =
+            SmsImporter.validate(p, body)?.type
+        type(debit, "… at ATM 0042 Bole") shouldBe FinancialTransactionType.CASH_WITHDRAWAL
+        type(debit, "Cash withdrawal of ETB 500") shouldBe FinancialTransactionType.CASH_WITHDRAWAL
+        type(debit, "You have withdrawn ETB 500") shouldBe FinancialTransactionType.CASH_WITHDRAWAL
+        type(debit, "You have cashed out ETB 500 at agent") shouldBe FinancialTransactionType.CASH_WITHDRAWAL
+        type(debit, "Paid with your ATM card at Shoa") shouldBe debit.type
+        type(debit, "Thank you for Banking with CBE!") shouldBe debit.type
+        type(credit, "ATM deposit") shouldBe credit.type
+    }
+
+    @Test
+    fun `a note in the SMS becomes the description and helps categorize`() = runTest {
+        val body = SmsFixtures.Cbe.OUTGOING_TRANSFER + " Reason: lunch with Abel."
+        val result = importer.import(sms(body, "CBE"), emptySet())
+
+        result.shouldBeInstanceOf<SmsImporter.Result.Imported>()
+        result.transaction.description?.value shouldBe "lunch with Abel · fee ETB 0.61"
+        result.categoryName shouldBe "Food & Drinks"
+        result.needsCategory shouldBe false
+    }
+
+    @Test
+    fun `note extraction is cautious`() {
+        SmsImporter.noteOf("... Remark: rent for May. Thank you") shouldBe "rent for May"
+        SmsImporter.noteOf("... Narration - school fees; balance") shouldBe "school fees"
+        SmsImporter.noteOf("Please note your balance is ETB 5") shouldBe null
+        SmsImporter.noteOf(SmsFixtures.Cbe.OUTGOING_TRANSFER) shouldBe null
+    }
+
+    @Test
+    fun `description is just the fee, no SMS clutter`() = runTest {
+        val result = importer.import(sms(SmsFixtures.Cbe.OUTGOING_TRANSFER, "CBE"), emptySet())
+        (result as SmsImporter.Result.Imported).transaction.description?.value shouldBe "fee ETB 0.61"
+    }
+
+    @Test
+    fun `the user's note is saved, replaces an earlier note and can categorize`() = runTest {
+        val result = importer.import(sms(SmsFixtures.Cbe.OUTGOING_TRANSFER, "CBE"), emptySet())
+        result as SmsImporter.Result.Imported
+        result.needsCategory shouldBe true
+
+        importer.addNote(result.recordId, "  money for Degu ") shouldBe null
+        transactions.getValue(result.transaction.id.value).description?.value shouldBe "money for Degu · fee ETB 0.61"
+        importer.countPending() shouldBe 1
+
+        importer.addNote(result.recordId, "taxi to Bole") shouldBe "Transport"
+        val trn = transactions.getValue(result.transaction.id.value)
+        trn.description?.value shouldBe "taxi to Bole · fee ETB 0.61"
+        categoryName(trn.category) shouldBe "Transport"
+        importer.countPending() shouldBe 0
+        // A note never teaches the merchant rule: one person gets paid for many things.
+        rules shouldHaveSize 0
+    }
+
+    @Test
+    fun `categorize with a note saves both`() = runTest {
+        val result = importer.import(sms(SmsFixtures.Telebirr.MERCHANT_PURCHASE), emptySet())
+        result as SmsImporter.Result.Imported
+        importer.ensureCategories()
+        val shopping = categories.first { it.name.value == "Shopping" }
+        importer.categorize(result.recordId, shopping.id, "new shoes") shouldBe 1
+        val trn = transactions.getValue(result.transaction.id.value)
+        trn.category shouldBe shopping.id
+        trn.description?.value?.startsWith("new shoes") shouldBe true
+    }
+
+    private fun registry() = ProviderParserRegistry(
+        setOf(CbeSmsParser(), DashenSmsParser(), TelebirrSmsParser(), MpesaSmsParser())
+    )
+
     private fun balanceOf(account: AccountId): Double = transactions.values.sumOf {
         when {
             it is Income && it.account == account -> it.value.amount.value
             it is Expense && it.account == account -> -it.value.amount.value
+            it is Transfer && it.fromAccount == account -> -it.fromValue.amount.value
+            it is Transfer && it.toAccount == account -> it.toValue.amount.value
             else -> 0.0
         }
     }

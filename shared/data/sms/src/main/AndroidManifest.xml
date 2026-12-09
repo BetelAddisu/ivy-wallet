@@ -17,5 +17,10 @@
                 <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>
         </receiver>
+
+        <!-- "Add a note" reply on transaction notifications; only our own PendingIntent reaches it. -->
+        <receiver
+            android:name="com.ivy.sms.receive.SmsNoteReceiver"
+            android:exported="false" />
     </application>
 </manifest>

@@ -49,6 +49,11 @@ import kotlin.math.abs
  * parse → validate → skip duplicates → find/create the provider's account →
  * categorize (learned answer > keyword) → save the Ivy transaction.
  *
+ * ATM / cash withdrawals become a transfer to the "Cash" account (money
+ * changes pocket, it isn't spent). A note found in the SMS ("Reason: rent")
+ * becomes the transaction's description; the user can add one later from
+ * the notification or the categorize screen.
+ *
  * One Ivy account per provider (CBE, telebirr, …), created automatically:
  * no manual account linking.
  */
@@ -72,10 +77,14 @@ class SmsImporter @Inject constructor(
     sealed interface Result {
         data object Skipped : Result
         data object Duplicate : Result
+
+        @Suppress("DataClassTypedIDs")
         data class Imported(
             val transaction: Transaction,
             val parsed: ParsedFinancialTransaction,
             val needsCategory: Boolean,
+            val recordId: UUID,
+            val categoryName: String?,
         ) : Result
     }
 
@@ -90,18 +99,12 @@ class SmsImporter @Inject constructor(
         val isIncome: Boolean,
         val time: Instant,
         val provider: String,
+        val note: String?,
     )
 
     /** Parses and validates; null for non-financial or unsafe messages. */
-    fun parse(message: SmsMessage): ParsedFinancialTransaction? {
-        val parsed = registry.parse(message) ?: return null
-        val amount = parsed.amount
-        val safe = amount.signum() > 0 && amount <= MAX_AMOUNT
-        // "You have received ETB 5 airtime" is phone credit, not money.
-        val airtimeGift = parsed.type == FinancialTransactionType.INCOME &&
-            parsed.description.orEmpty().contains("airtime", ignoreCase = true)
-        return parsed.takeIf { safe && !airtimeGift }
-    }
+    fun parse(message: SmsMessage): ParsedFinancialTransaction? =
+        registry.parse(message)?.let { validate(it, message.body) }
 
     suspend fun import(message: SmsMessage, ignored: Set<FinancialProvider>): Result {
         val parsed = parse(message)?.takeIf { it.provider !in ignored } ?: return Result.Skipped
@@ -122,16 +125,24 @@ class SmsImporter @Inject constructor(
     ): Result.Imported {
         val accountId = accountFor(parsed.provider)
         val merchantKey = Categorizer.merchantKey(parsed)
-        val category = learnedCategory(merchantKey) ?: Categorizer.guess(parsed)?.let { categoryFor(it) }
-        val transaction = buildTransaction(parsed, message, accountId, category)
+        val note = noteOf(message.body)
+        val withdrawal = parsed.type == FinancialTransactionType.CASH_WITHDRAWAL
+        val category = when {
+            withdrawal -> null
+            else -> learnedCategory(merchantKey)
+                ?: (Categorizer.guess(parsed) ?: note?.let { Categorizer.guess(it, parsed.type) })
+                    ?.let { categoryFor(it) }
+        }
+        val transaction = buildTransaction(parsed, message, accountId, category, note)
         transactionRepository.save(transaction)
 
         val needsCategory = category == null && transaction !is Transfer
-        writeRecordDao.save(
-            record(parsed, message, dedupKey, merchantKey, transaction.id.value, needsCategory, existingRecordId)
-        )
+        val record = record(parsed, message, dedupKey, merchantKey, transaction.id.value, needsCategory)
+            .copy(id = existingRecordId ?: UUID.randomUUID())
+        writeRecordDao.save(record)
         dataObserver.post(DataWriteEvent.AllDataChange)
-        return Result.Imported(transaction, parsed, needsCategory)
+        val categoryName = category?.let { categoryRepository.findById(it)?.name?.value }
+        return Result.Imported(transaction, parsed, needsCategory, record.id, categoryName)
     }
 
     /** True when no SMS newer than [time] was imported for [provider]. */
@@ -249,6 +260,7 @@ class SmsImporter @Inject constructor(
             isIncome = trn is Income,
             time = trn.time,
             provider = FinancialProvider.entries.firstOrNull { it.name == r.provider }?.displayName ?: r.provider,
+            note = trn.description?.value,
         )
     }
 
@@ -259,7 +271,8 @@ class SmsImporter @Inject constructor(
      * every other pending transaction from the same merchant.
      * @return how many transactions were categorized.
      */
-    suspend fun categorize(recordId: UUID, categoryId: CategoryId): Int {
+    suspend fun categorize(recordId: UUID, categoryId: CategoryId, note: String? = null): Int {
+        if (!note.isNullOrBlank()) addNote(recordId, note)
         val record = recordDao.findById(recordId) ?: return 0
         val key = record.merchantName
         if (key != null) {
@@ -293,6 +306,45 @@ class SmsImporter @Inject constructor(
     suspend fun skip(recordId: UUID) {
         writeRecordDao.updateStatus(recordId, STATUS_IMPORTED)
     }
+
+    /**
+     * Puts the user's [note] first in the transaction's description (replacing an
+     * earlier note, keeping the fee). If Ivy still needs a category and the note
+     * names one ("lunch", "taxi"), the transaction is categorized from it; that
+     * is not remembered for the merchant, since one person gets paid for many things.
+     * @return the category name picked from the note, if any.
+     */
+    suspend fun addNote(recordId: UUID, note: String): String? {
+        val clean = note.trim().replace(Regex("\\s+"), " ").take(MAX_NOTE)
+        val record = recordDao.findById(recordId)
+        val trnId = record?.importedTransactionId
+        val trn = trnId?.let { transactionRepository.findById(TransactionId(it)) }
+        if (clean.isEmpty() || record == null || trn == null) return null
+
+        val rest = trn.description?.value?.let { d ->
+            val previous = record.description
+            if (previous == null) d else d.removePrefix(previous).removePrefix(SEPARATOR)
+        }?.takeIf { it.isNotBlank() }
+        val description = text(listOfNotNull(clean, rest).joinToString(SEPARATOR))
+        var updated = trn.withDescription(description)
+
+        val guess = if (record.status == STATUS_NEEDS_CATEGORY && trn.category == null) {
+            val type = if (trn is Income) FinancialTransactionType.INCOME else FinancialTransactionType.EXPENSE
+            Categorizer.guess(clean, type)
+        } else {
+            null
+        }
+        if (guess != null) updated = updated.withCategory(categoryFor(guess))
+        transactionRepository.save(updated)
+        writeRecordDao.save(
+            record.copy(
+                description = clean,
+                status = if (guess != null) STATUS_IMPORTED else record.status,
+            )
+        )
+        dataObserver.post(DataWriteEvent.AllDataChange)
+        return guess?.displayName
+    }
     // endregion
 
     // region Mapping
@@ -301,13 +353,14 @@ class SmsImporter @Inject constructor(
         message: SmsMessage,
         account: AccountId,
         category: CategoryId?,
+        note: String?,
     ): Transaction {
         val id = TransactionId(UUID.randomUUID())
         val time = timeOf(parsed, message)
         val asset = AssetCode.from(parsed.currency).getOrNull() ?: ETB
         val value = PositiveValue(PositiveDouble.unsafe(totalOf(parsed).toDouble()), asset)
         val title = text(titleOf(parsed))
-        val description = text(descriptionOf(parsed))
+        val description = text(descriptionOf(parsed, note))
         return when (parsed.type) {
             FinancialTransactionType.INCOME,
             FinancialTransactionType.UNKNOWN_CREDIT -> Income(
@@ -318,7 +371,9 @@ class SmsImporter @Inject constructor(
             FinancialTransactionType.CASH_WITHDRAWAL -> Transfer(
                 id = id, title = title, description = description, category = null,
                 time = time, settled = true, metadata = noMetadata(), tags = emptyList(),
-                fromAccount = account, fromValue = value, toAccount = cashAccount(), toValue = value,
+                // The fee leaves the bank account but never reaches the pocket.
+                fromAccount = account, fromValue = value, toAccount = cashAccount(),
+                toValue = PositiveValue(PositiveDouble.unsafe(parsed.amount.toDouble()), asset),
             )
             FinancialTransactionType.EXPENSE,
             FinancialTransactionType.TRANSFER,
@@ -338,7 +393,6 @@ class SmsImporter @Inject constructor(
         merchantKey: String?,
         transactionId: UUID,
         needsCategory: Boolean,
-        existingId: UUID?,
     ): SmsImportRecordEntity = SmsImportRecordEntity(
         provider = parsed.provider.name,
         transactionReference = parsed.transactionId,
@@ -360,7 +414,6 @@ class SmsImporter @Inject constructor(
         merchantId = null,
         description = null,
         parseConfidence = parsed.confidence.name,
-        id = existingId ?: UUID.randomUUID(),
     )
     // endregion
 
@@ -373,6 +426,44 @@ class SmsImporter @Inject constructor(
         private const val ACCOUNT_COLOR = 0xFF5C3DF5
         private val MAX_AMOUNT = BigDecimal.valueOf(1_000_000_000L)
         private val ETB = AssetCode.unsafe("ETB")
+        private const val SEPARATOR = " · "
+        private const val MAX_NOTE = 120
+
+        private val WITHDRAWAL = Regex(
+            "\\bATM\\b(?!\\s*card)|\\bwithdr[ae]wn?\\b|\\bwithdrawal\\b|\\bcash[\\s-]?out\\b|\\bcashed out\\b|አውጥተዋል",
+            RegexOption.IGNORE_CASE,
+        )
+
+        /** "Reason: rent", "Remark - lunch with Abel" … up to the end of the sentence. */
+        private val NOTE = Regex(
+            "\\b(?:reason|remarks?|narration|narrative|comment|purpose)\\s*[:=-]\\s*([^\\n.;|]{2,80})",
+            RegexOption.IGNORE_CASE,
+        )
+
+        /**
+         * Rejects unsafe amounts and airtime gifts; turns a debit that is an
+         * ATM / cash withdrawal into [FinancialTransactionType.CASH_WITHDRAWAL].
+         */
+        fun validate(parsed: ParsedFinancialTransaction, body: String): ParsedFinancialTransaction? {
+            val amount = parsed.amount
+            val safe = amount.signum() > 0 && amount <= MAX_AMOUNT
+            // "You have received ETB 5 airtime" is phone credit, not money.
+            val airtimeGift = parsed.type == FinancialTransactionType.INCOME &&
+                parsed.description.orEmpty().contains("airtime", ignoreCase = true)
+            val debit = parsed.type == FinancialTransactionType.EXPENSE ||
+                parsed.type == FinancialTransactionType.TRANSFER ||
+                parsed.type == FinancialTransactionType.UNKNOWN_DEBIT
+            val withdrawal = debit && WITHDRAWAL.containsMatchIn(body)
+            return when {
+                !safe || airtimeGift -> null
+                withdrawal -> parsed.copy(type = FinancialTransactionType.CASH_WITHDRAWAL)
+                else -> parsed
+            }
+        }
+
+        /** The note the sender typed, when the SMS carries one. */
+        fun noteOf(body: String): String? =
+            NOTE.find(body)?.groupValues?.get(1)?.trim()?.trimEnd(',', ':')?.takeIf { it.length >= 2 }
 
         /**
          * The time printed in the SMS, unless it's missing or later than the SMS
@@ -419,6 +510,7 @@ class SmsImporter @Inject constructor(
                 parsed.merchantName != null -> parsed.merchantName
                 who != null && parsed.type == FinancialTransactionType.TRANSFER -> "To $who"
                 who != null -> "From $who"
+                parsed.type == FinancialTransactionType.CASH_WITHDRAWAL -> "Cash withdrawal"
                 parsed.description != null -> parsed.description
                 parsed.type == FinancialTransactionType.INCOME ||
                     parsed.type == FinancialTransactionType.UNKNOWN_CREDIT -> "${parsed.provider.displayName} credit"
@@ -426,12 +518,13 @@ class SmsImporter @Inject constructor(
             }.orEmpty().take(MAX_TITLE)
         }
 
-        private fun descriptionOf(parsed: ParsedFinancialTransaction): String = listOfNotNull(
-            parsed.description,
-            "${parsed.provider.displayName} SMS",
-            parsed.transactionId?.let { "ref $it" },
-            (totalOf(parsed) - parsed.amount).takeIf { it.signum() > 0 }?.let { "fees ${it.toPlainString()}" },
-        ).joinToString(" · ")
+        /** Shown under the title in Ivy's lists: the note, then the fee. */
+        fun descriptionOf(parsed: ParsedFinancialTransaction, note: String?): String = listOfNotNull(
+            note,
+            parsed.description?.takeIf { note == null && !it.startsWith("telebirr account") },
+            (totalOf(parsed) - parsed.amount).takeIf { it.signum() > 0 }
+                ?.let { "fee ${parsed.currency} ${it.stripTrailingZeros().toPlainString()}" },
+        ).joinToString(SEPARATOR)
 
         private fun text(value: String): NotBlankTrimmedString? = NotBlankTrimmedString.from(value).getOrNull()
 
@@ -446,6 +539,12 @@ class SmsImporter @Inject constructor(
             is Income -> copy(category = category)
             is Expense -> copy(category = category)
             is Transfer -> copy(category = category)
+        }
+
+        private fun Transaction.withDescription(description: NotBlankTrimmedString?): Transaction = when (this) {
+            is Income -> copy(description = description)
+            is Expense -> copy(description = description)
+            is Transfer -> copy(description = description)
         }
 
         private const val MAX_TITLE = 60

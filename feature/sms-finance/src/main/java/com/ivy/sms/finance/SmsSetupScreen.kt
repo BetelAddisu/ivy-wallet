@@ -32,7 +32,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ivy.design.l0_system.UI
 import com.ivy.design.l0_system.style
 import com.ivy.design.l1_buildingBlocks.ColumnRoot
-import com.ivy.navigation.CategorizeScreen
 import com.ivy.navigation.navigation
 import com.ivy.wallet.ui.theme.components.IvyBorderButton
 import com.ivy.wallet.ui.theme.components.IvyButton
@@ -55,10 +54,6 @@ fun BoxWithConstraintsScope.SmsSetupScreen(modifier: Modifier = Modifier) {
         state = vm,
         onBack = { if (!vm.back()) nav.back() },
         onAllow = { permissions.launch(smsPermissions()) },
-        onCategorize = {
-            nav.back()
-            nav.navigateTo(CategorizeScreen)
-        },
         onFinish = { nav.back() },
         modifier = modifier,
     )
@@ -70,7 +65,6 @@ fun SmsSetupContent(
     state: SmsSetupState,
     onBack: () -> Unit,
     onAllow: () -> Unit,
-    onCategorize: () -> Unit,
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -91,8 +85,8 @@ fun SmsSetupContent(
                 SetupStep.ACCOUNTS -> Accounts(state)
                 SetupStep.CASH -> Cash(state)
                 SetupStep.NET_WORTH -> NetWorth(state)
-                SetupStep.SAVING -> Loading("Importing your transactions…")
-                SetupStep.DONE -> Done(state = state, onCategorize = onCategorize, onFinish = onFinish)
+                SetupStep.SAVING -> Loading("Saving your balances…")
+                SetupStep.DONE -> Done(state = state, onFinish = onFinish)
             }
         }
     }
@@ -110,7 +104,7 @@ private fun Intro(onAllow: () -> Unit, onSkip: () -> Unit, modifier: Modifier = 
         Title("Let Ivy read your bank SMS")
         Body(
             "Ivy finds your CBE, Dashen, telebirr and M-PESA messages, creates your accounts " +
-                "with their current balance and records every new transaction automatically.\n\n" +
+                "with their current balance and records every new transaction from now on.\n\n" +
                 "Everything stays on your phone. Nothing is uploaded."
         )
         Spacer(Modifier.height(32.dp))
@@ -199,27 +193,19 @@ private fun NetWorth(state: SmsSetupState, modifier: Modifier = Modifier) {
 @Composable
 private fun Done(
     state: SmsSetupState,
-    onCategorize: () -> Unit,
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
         Title("You're all set")
         Body(
-            buildString {
-                append("Net worth: ETB ${state.netWorth.money()}\n")
-                if (state.imported > 0) append("${state.imported} transactions imported from SMS.\n")
-                append("New bank SMS will be recorded automatically.")
-            }
+            "Net worth: ETB ${state.netWorth.money()}\n\n" +
+                "From now on every bank SMS is recorded automatically. Ivy files what it recognizes " +
+                "(airtime, taxi, food…) and asks you about the rest. ATM withdrawals move money to Cash.\n\n" +
+                "Each new transaction shows a notification where you can add a note."
         )
         Spacer(Modifier.height(32.dp))
-        if (state.needCategory > 0) {
-            PrimaryButton("Categorize ${state.needCategory} transactions", onCategorize)
-            Spacer(Modifier.height(12.dp))
-            SecondaryButton("Later", onFinish)
-        } else {
-            PrimaryButton("Go to Ivy", onFinish)
-        }
+        PrimaryButton("Go to Ivy", onFinish)
     }
 }
 

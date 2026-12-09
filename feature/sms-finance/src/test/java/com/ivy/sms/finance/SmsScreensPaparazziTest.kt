@@ -55,7 +55,7 @@ class SmsScreensPaparazziTest(
                 CategorizeContent(
                     loading = false,
                     pending = persistentListOf(
-                        pending("To etenesh asefa", 158.0, "telebirr", false, "2026-12-08T09:12:00Z"),
+                        pending("To etenesh asefa", 158.0, "telebirr", false, "2026-12-08T09:12:00Z", "lunch money"),
                         pending("ABEBE GENERAL TRADING", 1250.0, "telebirr", false, "2026-12-07T15:40:00Z"),
                         pending("From Etenesh Assefa Adinew", 470.0, "CBE", true, "2026-12-06T11:05:00Z"),
                     ),
@@ -69,7 +69,7 @@ class SmsScreensPaparazziTest(
                         )
                     }.toImmutableList(),
                     onBack = {},
-                    onPick = { _, _ -> },
+                    onPick = { _, _, _ -> },
                     onSkip = {},
                 )
             }
@@ -79,14 +79,22 @@ class SmsScreensPaparazziTest(
     private fun setup(state: SmsSetupState) {
         snapshot(theme) {
             IvyWalletPreview(legacyTheme()) {
-                SmsSetupContent(state = state, onBack = {}, onAllow = {}, onCategorize = {}, onFinish = {})
+                SmsSetupContent(state = state, onBack = {}, onAllow = {}, onFinish = {})
             }
         }
     }
 
     private fun legacyTheme() = if (theme == PaparazziTheme.Dark) Theme.DARK else Theme.LIGHT
 
-    private fun pending(title: String, amount: Double, provider: String, income: Boolean, time: String) =
+    @Suppress("LongParameterList")
+    private fun pending(
+        title: String,
+        amount: Double,
+        provider: String,
+        income: Boolean,
+        time: String,
+        note: String? = null,
+    ) =
         SmsImporter.Pending(
             recordId = UUID.nameUUIDFromBytes(title.toByteArray()),
             transactionId = UUID.nameUUIDFromBytes((title + "t").toByteArray()),
@@ -96,6 +104,7 @@ class SmsScreensPaparazziTest(
             isIncome = income,
             time = Instant.parse(time),
             provider = provider,
+            note = note,
         )
 
     private class FakeSetup(override val step: SetupStep) : SmsSetupState {
@@ -106,8 +115,6 @@ class SmsScreensPaparazziTest(
             FoundAccount(FinancialProvider.MPESA, messages = 57, balanceText = "", included = false),
         )
         override val cashText = "2,500"
-        override val imported = 380
-        override val needCategory = 96L
         override val netWorth = 31_892.35
         override fun skipSms(): Unit = Unit
         override fun toggle(provider: FinancialProvider): Unit = Unit

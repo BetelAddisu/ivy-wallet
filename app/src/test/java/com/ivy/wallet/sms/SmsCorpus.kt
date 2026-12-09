@@ -23,9 +23,13 @@ data class BankEvent(
     val statedBalance: BigDecimal?,
     /** The real balance after this transaction. */
     val trueBalance: BigDecimal,
-    /** Expected auto-category; null = the app should ask. */
+    /** Expected auto-category; null = the app should ask (unless it's an ATM withdrawal). */
     val category: String?,
-)
+    /** ATM withdrawals: what reached the user's pocket (the fee did not). */
+    val toCash: BigDecimal?,
+) {
+    val asksCategory: Boolean get() = category == null && toCash == null
+}
 
 class SmsCorpus(
     /** Bank SMS inside the 180-day scan window, oldest first. */
@@ -41,6 +45,10 @@ class SmsCorpus(
         events.last { it.provider == provider }.trueBalance
 
     fun eventsOf(provider: FinancialProvider): List<BankEvent> = events.filter { it.provider == provider }
+
+    /** The real balance just before [time]. */
+    fun balanceAt(provider: FinancialProvider, time: Instant): BigDecimal =
+        events.last { it.provider == provider && it.sms.receivedAt < time }.trueBalance
 }
 
 /**
@@ -104,7 +112,8 @@ class SmsCorpusGenerator(private val now: Instant, seed: Int = 42) {
         val p = FinancialProvider.CBE
         // Not enough for the biggest debit (3000 + fees): payday instead.
         if (balances.getValue(p) < money("3100.00")) return cbeSalary(t)
-        when (random.nextInt(4)) {
+        when (random.nextInt(5)) {
+            4 -> cbeAtm(t)
             0 -> {
                 val a = amount(200, 3000)
                 val bal = credit(p, a)
@@ -169,6 +178,23 @@ class SmsCorpusGenerator(private val now: Instant, seed: Int = 42) {
                 )
             }
         }
+    }
+
+    private fun cbeAtm(t: Instant) {
+        val p = FinancialProvider.CBE
+        val a = money(listOf("500.00", "1000.00", "2000.00").random(random))
+        val bal = debit(p, a)
+        add(
+            t,
+            "CBE",
+            p,
+            a.negate(),
+            bal,
+            null,
+            "Dear Miss Betel your Account 1****1964 has been debited with ETB ${plain(a)} at ATM " +
+                "CBE BOLE-02. Your Current Balance is ETB ${plain(bal)}. Thank you for Banking with CBE!.",
+            toCash = a,
+        )
     }
     // endregion
 
@@ -306,6 +332,22 @@ class SmsCorpusGenerator(private val now: Instant, seed: Int = 42) {
                     "The service charge is ETB 5, VAT (15%) ETB 0.75 and DRRF (5%) ETB 0.25. " +
                     "Your current balance is ETB ${comma(bal)}."
             )
+        } else if (random.nextInt(4) == 0) {
+            val a = money(listOf("300.00", "500.00").random(random))
+            val total = a + money("19.20")
+            val bal = debit(p, total)
+            add(
+                t,
+                "DashenBank",
+                p,
+                total.negate(),
+                bal,
+                null,
+                "Dear Customer, your account 5387****011 has been debited with ETB ${comma(a)} " +
+                    "on ${DASHEN_ISO.format(t)} for ATM cash withdrawal. A service fee of ETB 16, VAT of ETB 2.4 " +
+                    "and DRRF fee of ETB 0.8 have been applied. Your current balance is ETB ${comma(bal)}.",
+                toCash = a,
+            )
         } else {
             val a = amount(100, 600)
             val total = a + money("19.20")
@@ -405,10 +447,11 @@ class SmsCorpusGenerator(private val now: Instant, seed: Int = 42) {
         category: String?,
         body: String,
         trueBalance: BigDecimal = stated ?: error("true balance needed"),
+        toCash: BigDecimal? = null,
     ) {
         // The SMS arrives a few seconds after the transaction.
         val sms = FakeSms(sender, body, t.plusSeconds(5))
-        events += BankEvent(sms, provider, signed, stated, trueBalance, category)
+        events += BankEvent(sms, provider, signed, stated, trueBalance, category, toCash)
     }
 
     private fun credit(p: FinancialProvider, a: BigDecimal): BigDecimal =

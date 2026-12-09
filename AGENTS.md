@@ -45,6 +45,18 @@ two long SMS design docs. Default currency is ETB (`getDefaultFIATCurrency`).
   `CategorizeScreen` in `Screens.kt`.
 - Onboarding: fresh user → currency → default categories → Main →
   `SmsSetupScreen`. Restored backups skip it.
+- Setup does NOT import past SMS (owner feedback: history without full context
+  went negative and asked too much). It only sets `Opening balance` per
+  account + `Cash on hand`. Transactions come from live SMS only.
+- ATM/cash withdrawal → `SmsImporter.validate` turns the debit into
+  `CASH_WITHDRAWAL` → Ivy `Transfer` bank → Cash (from = amount + fee,
+  to = amount). Notes: `SmsImporter.noteOf` (SMS "Reason:/Remark:…"),
+  `addNote(recordId, note)` (notification reply via `SmsNoteReceiver`, or
+  the note field in `CategorizeScreen`). The user note is kept in
+  `sms_import_records.description` so a later note replaces it.
+- `SmsNotifier.notifyImported` posts one notification per imported SMS
+  (id from the record id); channels `SMS_CATEGORY` (asks) and
+  `SMS_IMPORTED` (quiet) in legacy `IvyNotificationChannel`.
 - One Ivy account per provider (`account_external_identifiers`, suffix `*`).
   Dedup key `provider:reference|hash` in `sms_import_records`; status
   `IMPORTED` / `NEEDS_CATEGORY`. Learned answers in `merchant_category_rules`
@@ -63,7 +75,10 @@ two long SMS design docs. Default currency is ETB (`getDefaultFIATCurrency`).
   Room; fake inbox via `FakeSmsProvider` on authority `sms`; corpus from
   `SmsCorpusGenerator`). Pump the main looper (`waitUntil`) for
   `viewModelScope` work. Screenshots: `SmsScreensPaparazziTest` (screens are
-  split into stateless `SmsSetupContent` / `CategorizeContent`).
+  split into stateless `SmsSetupContent` / `CategorizeContent`). E2E
+  `every new SMS after setup keeps the balance exact` sets up on 70% of the
+  corpus and replays the rest through the worker; the corpus has CBE +
+  Dashen ATM templates (`BankEvent.toCash`).
 - `@HiltWorker` needs `androidx.hilt:hilt-compiler` (`hilt-androidx-compiler`
   in the `ivy.hilt` convention plugin); it was missing, so WorkManager could
   not create `SmsWorker` (or `TransactionReminderWorker`).
@@ -104,5 +119,5 @@ two long SMS design docs. Default currency is ETB (`getDefaultFIATCurrency`).
   requires a CBE marker; only normalized merchant keys stored, never full
   account numbers.
 - CI: `ci-actions` modules need a Java 17 toolchain; exclude if missing.
-- Validation (Dec 2026): 461 debug unit tests pass (21 modules), detekt green,
+- Validation (Dec 2026): 469 debug unit tests pass (21 modules), detekt green,
   lintDebug green, assembleDebug succeeds.

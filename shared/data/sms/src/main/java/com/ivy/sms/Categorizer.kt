@@ -47,7 +47,7 @@ object Categorizer {
         ),
         SmsCategory.FOOD to listOf(
             "restaurant", "cafe", "café", "coffee", "kaldi", "pizza", "burger",
-            "bakery", "juice", "deliver addis", "beu delivery",
+            "bakery", "juice", "deliver addis", "beu delivery", "lunch", "dinner", "breakfast",
         ),
         SmsCategory.GROCERIES to listOf(
             "supermarket", "super market", "minimarket", "mini market", "grocery",
@@ -69,10 +69,15 @@ object Categorizer {
     )
 
     fun guess(parsed: ParsedFinancialTransaction): SmsCategory? {
-        val text = textOf(parsed).lowercase()
+        return guess(textOf(parsed), parsed.type)
+    }
+
+    /** Same rules on free text, e.g. the note the user typed in the bank app. */
+    fun guess(rawText: String, type: FinancialTransactionType): SmsCategory? {
+        val text = rawText.lowercase()
         if (text.isBlank()) return null
         val match = rules.firstOrNull { (_, matchers) -> matchers.any { it(text) } }?.first
-        return when (parsed.type) {
+        return when (type) {
             // Only salary-like keywords make an income certain.
             FinancialTransactionType.INCOME,
             FinancialTransactionType.UNKNOWN_CREDIT -> match.takeIf { it == SmsCategory.SALARY }

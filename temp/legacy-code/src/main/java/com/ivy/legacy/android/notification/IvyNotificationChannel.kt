@@ -27,6 +27,13 @@ enum class IvyNotificationChannel(
         description = "Asks you to pick a category when Ivy isn't sure about an SMS transaction.",
         importance = NotificationManager.IMPORTANCE_DEFAULT,
         bypassDnd = false
+    ),
+    SMS_IMPORTED(
+        channelId = "sms_imported",
+        channelName = "Recorded from SMS",
+        description = "A quiet note for every bank SMS Ivy records, so you can add a comment.",
+        importance = NotificationManager.IMPORTANCE_LOW,
+        bypassDnd = false
     );
 
     @SuppressLint("WrongConstant")

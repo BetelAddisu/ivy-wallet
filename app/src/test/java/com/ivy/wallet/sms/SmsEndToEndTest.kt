@@ -2,9 +2,13 @@ package com.ivy.wallet.sms
 
 import android.Manifest
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.os.Bundle
 import android.os.Looper
+import androidx.core.app.RemoteInput
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
@@ -13,6 +17,8 @@ import androidx.work.workDataOf
 import com.ivy.base.legacy.appContext
 import com.ivy.data.model.Account
 import com.ivy.data.model.Transaction
+import com.ivy.data.model.TransactionId
+import com.ivy.data.model.Transfer
 import com.ivy.data.repository.AccountRepository
 import com.ivy.data.repository.CategoryRepository
 import com.ivy.data.repository.TransactionRepository
@@ -23,6 +29,7 @@ import com.ivy.sms.finance.CategorizeViewModel
 import com.ivy.sms.finance.SetupStep
 import com.ivy.sms.finance.SmsSetupViewModel
 import com.ivy.sms.model.FinancialProvider
+import com.ivy.sms.receive.SmsNoteReceiver
 import com.ivy.sms.receive.SmsWorker
 import com.ivy.wallet.domain.action.account.CalcAccBalanceAct
 import com.ivy.wallet.domain.action.wallet.CalcWalletBalanceAct
@@ -52,6 +59,9 @@ import javax.inject.Inject
 /**
  * The whole app on the JVM: real Hilt graph, real Room database, real Ivy
  * balance maths, a fake SMS inbox holding 6 months of realistic bank SMS.
+ *
+ * Setup only reads balances from the inbox; transactions are recorded from
+ * the SMS that arrive afterwards (through the real [SmsWorker]).
  */
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -112,58 +122,24 @@ class SmsEndToEndTest {
     }
 
     @Test
-    fun `after setup every account and the net worth are exact`() {
+    fun `setup saves balances only, past SMS are not imported`() {
         val vm = runSetup(cash = "2,500")
         val expected = trueNetWorth() + CASH
-
-        vm.imported shouldBe corpus.events.size
         vm.netWorth shouldBe expected.plusOrMinus(CENT)
 
-        val accounts = accounts()
-        accounts.map { it.name.value } shouldContainExactlyInAnyOrder
+        accounts().map { it.name.value } shouldContainExactlyInAnyOrder
             listOf("CBE", "telebirr", "Dashen Bank", "M-PESA", "Cash")
         FinancialProvider.entries.forEach { p ->
             balance(account(p.displayName)) shouldBe corpus.trueBalance(p).toDouble().plusOrMinus(CENT)
         }
         balance(account("Cash")) shouldBe CASH.plusOrMinus(CENT)
         walletBalance() shouldBe expected.plusOrMinus(CENT)
+        // One opening balance per account + cash on hand, nothing else, nothing to categorize.
+        transactions().map { it.title?.value } shouldContainExactlyInAnyOrder
+            List(FinancialProvider.entries.size) { "Opening balance" } + "Cash on hand"
+        runBlocking { importer.countPending() } shouldBe 0
         settings.enabled shouldBe true
         settings.ignoredProviders shouldBe emptySet()
-    }
-
-    @Test
-    fun `the balance is right after every single SMS, fees included`() {
-        runSetup()
-        val accounts = FinancialProvider.entries.associateWith { account(it.displayName) }
-        val wrong = corpus.events.filter { it.statedBalance != null }.mapNotNull { e ->
-            val at = e.sms.receivedAt.plus(Duration.ofMinutes(1))
-            val actual = balance(accounts.getValue(e.provider), ClosedTimeRange.to(at))
-            val expected = e.statedBalance!!.toDouble()
-            val off = kotlin.math.abs(actual - expected) > CENT
-            if (off) "${e.provider} $expected but $actual: ${e.sms.body}" else null
-        }
-        wrong.take(5).shouldBeEmpty()
-    }
-
-    @Test
-    fun `nothing is dated in the future and old SMS are not imported`() {
-        runSetup()
-        val trns = transactions()
-        trns.filter { it.time.isAfter(Instant.now()) }.shouldBeEmpty()
-        // Bank SMS + 3 opening balances (CBE/telebirr/Dashen; M-PESA was typed) + cash.
-        val smsTrns = trns.filter { it.title?.value?.startsWith("Opening balance") != true }
-            .filter { it.title?.value != "Cash on hand" }
-        smsTrns.size shouldBe corpus.events.size
-    }
-
-    @Test
-    fun `sure categories are applied, unsure ones are asked`() {
-        val vm = runSetup()
-        val categories = runBlocking { categoryRepository.findAll() }.associate { it.id to it.name.value }
-        val actual = transactions().mapNotNull { it.category?.let(categories::get) }.groupingBy { it }.eachCount()
-        val expected = corpus.events.mapNotNull { it.category }.groupingBy { it }.eachCount()
-        actual shouldBe expected
-        vm.needCategory shouldBe corpus.events.count { it.category == null }.toLong()
     }
 
     @Test
@@ -208,43 +184,131 @@ class SmsEndToEndTest {
     }
     // endregion
 
-    // region "What was this?"
+    // region Live SMS after setup
+    /**
+     * Setup sees the first 70% of the inbox; the remaining SMS then arrive one by
+     * one. After each, the account shows exactly what the bank SMS says.
+     */
     @Test
-    fun `answering once categorizes every SMS to the same person, and future ones`() {
+    fun `every new SMS after setup keeps the balance exact`() {
+        val cut = corpus.events[corpus.events.size * 7 / 10].sms.receivedAt
+        FakeSmsProvider.messages = corpus.inbox.filter { it.receivedAt < cut }
+        runSetup(cash = "2500", balances = { corpus.balanceAt(it, cut) })
+        val live = corpus.events.filter { it.sms.receivedAt >= cut }
+        val accounts = FinancialProvider.entries.associateWith { account(it.displayName) }
+
+        val wrong = live.mapNotNull { e ->
+            work(e.sms) shouldBe ListenableWorker.Result.success()
+            val actual = balance(accounts.getValue(e.provider))
+            val off = kotlin.math.abs(actual - e.trueBalance.toDouble()) > CENT
+            if (off) "${e.provider} ${e.trueBalance} but $actual: ${e.sms.body}" else null
+        }
+        wrong.take(5).shouldBeEmpty()
+
+        // Everything added up, so no correction was needed.
+        syncs().shouldBeEmpty()
+        FinancialProvider.entries.forEach { p ->
+            balance(accounts.getValue(p)) shouldBe corpus.trueBalance(p).toDouble().plusOrMinus(CENT)
+        }
+        val withdrawn = live.mapNotNull { it.toCash }.fold(BigDecimal.ZERO, BigDecimal::add).toDouble()
+        (withdrawn > 0) shouldBe true
+        balance(account("Cash")) shouldBe (CASH + withdrawn).plusOrMinus(CENT)
+        walletBalance() shouldBe (trueNetWorth() + CASH + withdrawn).plusOrMinus(CENT)
+        transactions().filter { it.time.isAfter(Instant.now()) }.shouldBeEmpty()
+    }
+
+    @Test
+    fun `new SMS are categorized when sure, asked when not, and each one notifies`() {
+        val cut = corpus.events[corpus.events.size * 7 / 10].sms.receivedAt
+        FakeSmsProvider.messages = corpus.inbox.filter { it.receivedAt < cut }
+        runSetup(balances = { corpus.balanceAt(it, cut) })
+        val live = corpus.events.filter { it.sms.receivedAt >= cut }
+        live.forEach { work(it.sms) }
+
+        val categories = runBlocking { categoryRepository.findAll() }.associate { it.id to it.name.value }
+        val actual = transactions().mapNotNull { it.category?.let(categories::get) }.groupingBy { it }.eachCount()
+        actual shouldBe live.mapNotNull { it.category }.groupingBy { it }.eachCount()
+        runBlocking { importer.countPending() } shouldBe live.count { it.asksCategory }.toLong()
+        transactions().filterIsInstance<Transfer>().size shouldBe live.count { it.toCash != null }
+
+        val titles = notifications().map { it.extras.getString("android.title").orEmpty() }
+        titles.size shouldBe live.size
+        titles.count { it.startsWith("What was") } shouldBe live.count { it.asksCategory }
+        titles.count { it.endsWith("moved to Cash") } shouldBe live.count { it.toCash != null }
+    }
+
+    @Test
+    fun `an ATM withdrawal moves money to Cash and asks nothing`() {
+        runSetup(cash = "2500")
+        val cbe = corpus.trueBalance(FinancialProvider.CBE)
+        val sms = FakeSms(
+            "CBE",
+            "Dear Miss Betel your Account 1****1964 has been debited with ETB 1000.00 at ATM CBE BOLE-02. " +
+                "Your Current Balance is ETB ${SmsCorpusGenerator.plain(cbe - BigDecimal("1000.00"))}. " +
+                "Thank you for Banking with CBE!.",
+            now.minusSeconds(60),
+        )
+        work(sms)
+
+        balance(account("CBE")) shouldBe (cbe - BigDecimal("1000.00")).toDouble().plusOrMinus(CENT)
+        balance(account("Cash")) shouldBe (CASH + 1000.0).plusOrMinus(CENT)
+        walletBalance() shouldBe (trueNetWorth() + CASH).plusOrMinus(CENT)
+        val transfer = transactions().filterIsInstance<Transfer>().single()
+        transfer.title?.value shouldBe "Cash withdrawal"
+        transfer.category shouldBe null
+        runBlocking { importer.countPending() } shouldBe 0
+        syncs().shouldBeEmpty()
+        notifications().single().extras.getString("android.title") shouldBe "ETB 1,000.00 moved to Cash"
+    }
+
+    @Test
+    fun `a note typed into the notification is saved and can categorize`() {
         runSetup()
+        val telebirr = corpus.trueBalance(FinancialProvider.TELEBIRR)
+        work(telebirrTransferSms(BigDecimal("150.00"), telebirr - BigDecimal("152.00"), now.minusSeconds(60)))
+        val pending = runBlocking { importer.pending() }.single()
+
+        val intent = Intent(context, SmsNoteReceiver::class.java)
+            .putExtra(SmsNoteReceiver.EXTRA_RECORD_ID, pending.recordId.toString())
+        val input = RemoteInput.Builder(SmsNoteReceiver.KEY_NOTE).build()
+        val typed = Bundle().apply { putString(SmsNoteReceiver.KEY_NOTE, "lunch") }
+        RemoteInput.addResultsToIntent(arrayOf(input), intent, typed)
+        SmsNoteReceiver().onReceive(context, intent)
+        waitUntil { runBlocking { importer.countPending() } == 0L }
+
+        val trn = runBlocking { transactionRepository.findById(TransactionId(pending.transactionId)) }!!
+        trn.description?.value shouldBe "lunch · fee ETB 2"
+        runBlocking { categoryRepository.findById(trn.category!!) }?.name?.value shouldBe "Food & Drinks"
+        waitUntil { notifications().any { it.extras.getString("android.title") == "Saved as Food & Drinks" } }
+    }
+
+    @Test
+    fun `answering once categorizes every transfer to the same person, and future ones`() {
+        runSetup()
+        var balance = corpus.trueBalance(FinancialProvider.TELEBIRR)
+        fun sendToEtenesh(minutesAgo: Long) {
+            balance -= BigDecimal("12.00")
+            work(telebirrTransferSms(BigDecimal("10.00"), balance, now.minusSeconds(minutesAgo * 60)))
+        }
+        sendToEtenesh(30)
+        sendToEtenesh(20)
         val vm = CategorizeViewModel(importer, categoryRepository)
-        waitUntil { !vm.loading }
-        val pending = vm.items.size
-        pending shouldBe corpus.events.count { it.category == null }
+        waitUntil { !vm.loading && vm.items.size == 2 }
 
-        val toEtenesh = vm.items.filter { it.title == "To etenesh asefa" }
-        (toEtenesh.size > 1) shouldBe true
         val family = runBlocking { categoryRepository.findAll() }.first { it.name.value == "Shopping" }
-        vm.pick(toEtenesh.first(), family)
-        waitUntil { vm.items.size == pending - toEtenesh.size }
-        transactions().filter { it.title?.value == "To etenesh asefa" }
-            .all { it.category == family.id } shouldBe true
-
-        // Skip one.
-        vm.skip(vm.items.first())
-        waitUntil { vm.items.size == pending - toEtenesh.size - 1 }
+        vm.pick(vm.items.first(), family, "for mum")
+        waitUntil { vm.items.isEmpty() }
+        val toHer = transactions().filter { it.title?.value == "To etenesh asefa" }
+        toHer.all { it.category == family.id } shouldBe true
+        toHer.count { it.description?.value?.startsWith("for mum") == true } shouldBe 1
 
         // A new transfer to her is categorized without asking.
-        val telebirr = corpus.trueBalance(FinancialProvider.TELEBIRR)
-        work(
-            telebirrTransferSms(
-                amount = BigDecimal("10.00"),
-                balance = telebirr - BigDecimal("12.00"),
-                at = now.minusSeconds(60),
-            )
-        )
-        transactions().filter { it.title?.value == "To etenesh asefa" }
-            .all { it.category == family.id } shouldBe true
-        runBlocking { importer.countPending() } shouldBe (pending - toEtenesh.size - 1).toLong()
+        sendToEtenesh(10)
+        transactions().filter { it.title?.value == "To etenesh asefa" }.all { it.category == family.id } shouldBe true
+        runBlocking { importer.countPending() } shouldBe 0
+        balance(account("telebirr")) shouldBe balance.toDouble().plusOrMinus(CENT)
     }
-    // endregion
 
-    // region Live SMS
     @Test
     fun `a live SMS that adds up does not need a balance sync`() {
         runSetup()
@@ -259,8 +323,9 @@ class SmsEndToEndTest {
 
         balance(account("telebirr")) shouldBe (telebirr - BigDecimal("20.00")).toDouble().plusOrMinus(CENT)
         syncs().shouldBeEmpty()
-        val shoa = transactions().first { it.time.isAfter(now.minusSeconds(300)) }
+        val shoa = transactions().single { it.title?.value == "SHOA SUPERMARKET" }
         shoa.category shouldNotBe null
+        notifications().single().extras.getString("android.title") shouldBe "−ETB 20.00 · Groceries"
     }
 
     @Test
@@ -283,7 +348,6 @@ class SmsEndToEndTest {
     @Test
     fun `an unknown merchant notifies and asks`() {
         runSetup()
-        val pendingBefore = runBlocking { importer.countPending() }
         val telebirr = corpus.trueBalance(FinancialProvider.TELEBIRR)
         work(
             telebirrPurchaseSms(
@@ -293,11 +357,10 @@ class SmsEndToEndTest {
                 at = now.minusSeconds(60),
             )
         )
-        runBlocking { importer.countPending() } shouldBe pendingBefore + 1
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val notifications = shadowOf(nm).allNotifications
-        notifications.size shouldBe 1
-        notifications.first().extras.getString("android.title") shouldBe "What was ETB 30.00?"
+        runBlocking { importer.countPending() } shouldBe 1
+        val notification = notifications().single()
+        notification.extras.getString("android.title") shouldBe "What was ETB 30.00?"
+        notification.actions.map { it.title.toString() } shouldBe listOf("Add a note")
     }
 
     @Test
@@ -318,19 +381,24 @@ class SmsEndToEndTest {
         val count = transactions().size
         corpus.noise.forEach { work(it.copy(receivedAt = now)) }
         transactions().size shouldBe count
+        notifications().shouldBeEmpty()
     }
     // endregion
 
     // region helpers
     private fun newSetup() = SmsSetupViewModel(context, importer, inbox, settings)
 
-    private fun runSetup(cash: String = "", untick: FinancialProvider? = null): SmsSetupViewModel {
+    private fun runSetup(
+        cash: String = "",
+        untick: FinancialProvider? = null,
+        balances: (FinancialProvider) -> BigDecimal = corpus::trueBalance,
+    ): SmsSetupViewModel {
         grantSmsPermissions()
         val vm = newSetup()
         vm.onPermissionResult()
         waitUntil { vm.step == SetupStep.ACCOUNTS }
         if (vm.accounts.first { it.provider == FinancialProvider.MPESA }.balanceText.isEmpty()) {
-            vm.setBalance(FinancialProvider.MPESA, corpus.trueBalance(FinancialProvider.MPESA).toPlainString())
+            vm.setBalance(FinancialProvider.MPESA, balances(FinancialProvider.MPESA).toPlainString())
         }
         untick?.let(vm::toggle)
         vm.next()
@@ -377,6 +445,8 @@ class SmsEndToEndTest {
     private fun account(name: String): Account = accounts().first { it.name.value == name }
     private fun transactions(): List<Transaction> = runBlocking { transactionRepository.findAll() }
     private fun syncs() = transactions().filter { it.title?.value?.startsWith("Balance sync") == true }
+    private fun notifications(): List<Notification> =
+        shadowOf(context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).allNotifications
 
     private fun balance(account: Account, range: ClosedTimeRange? = null): Double = runBlocking {
         calcAccBalance(CalcAccBalanceAct.Input(account, range)).balance.toDouble()

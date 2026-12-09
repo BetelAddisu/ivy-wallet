@@ -17,6 +17,7 @@ import java.time.Instant
 /**
  * Imports one incoming SMS. When the SMS states the new balance, the account
  * is synced to it, so missed SMS or unknown fees never make the net worth drift.
+ * Every recorded transaction gets a notification with an "Add a note" reply.
  */
 @HiltWorker
 class SmsWorker @AssistedInject constructor(
@@ -47,7 +48,7 @@ class SmsWorker @AssistedInject constructor(
                         title = "Balance sync (${parsed.provider.displayName})",
                     )
                 }
-                if (result.needsCategory) notifier.askForCategory(result)
+                notifier.notifyImported(result)
             }
             Result.success()
         } catch (e: Exception) {

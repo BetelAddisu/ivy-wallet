@@ -17,8 +17,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,7 +67,7 @@ fun CategorizeContent(
     pending: ImmutableList<SmsImporter.Pending>,
     categories: ImmutableList<Category>,
     onBack: () -> Unit,
-    onPick: (SmsImporter.Pending, Category) -> Unit,
+    onPick: (SmsImporter.Pending, Category, String) -> Unit,
     onSkip: (SmsImporter.Pending) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -82,7 +87,8 @@ fun CategorizeContent(
                 item {
                     Text(
                         modifier = Modifier.padding(horizontal = 24.dp),
-                        text = "Pick a category once. Ivy remembers it for that merchant or person.",
+                        text = "Pick a category once. Ivy remembers it for that merchant or person. " +
+                            "Add a note if you like; it shows under the transaction.",
                         style = UI.typo.c.style(color = UI.colors.gray),
                     )
                 }
@@ -90,7 +96,7 @@ fun CategorizeContent(
                     PendingCard(
                         item = item,
                         categories = categories,
-                        onPick = { onPick(item, it) },
+                        onPick = { category, note -> onPick(item, category, note) },
                         onSkip = { onSkip(item) },
                     )
                 }
@@ -105,10 +111,11 @@ fun CategorizeContent(
 private fun PendingCard(
     item: SmsImporter.Pending,
     categories: ImmutableList<Category>,
-    onPick: (Category) -> Unit,
+    onPick: (Category, String) -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var note by rememberSaveable(item.recordId) { mutableStateOf(item.note.orEmpty()) }
     Column(
         modifier
             .fillMaxWidth()
@@ -132,10 +139,19 @@ private fun PendingCard(
                 ),
             )
         }
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            modifier = Modifier.fillMaxWidth(),
+            value = note,
+            onValueChange = { note = it.take(MaxNote) },
+            placeholder = { Text("Note (optional), e.g. rent for May") },
+            singleLine = true,
+            textStyle = UI.typo.b2.style(),
+        )
         Spacer(Modifier.height(12.dp))
         FlowRow {
             categories.forEach { category ->
-                Chip(category.name.value, Color(category.color.value), onClick = { onPick(category) })
+                Chip(category.name.value, Color(category.color.value), onClick = { onPick(category, note) })
             }
             Chip("Skip", UI.colors.gray, onClick = onSkip)
         }
@@ -159,3 +175,4 @@ private fun Chip(text: String, color: Color, onClick: () -> Unit, modifier: Modi
 }
 
 private val DateFormat = DateTimeFormatter.ofPattern("d MMM, HH:mm")
+private const val MaxNote = 120

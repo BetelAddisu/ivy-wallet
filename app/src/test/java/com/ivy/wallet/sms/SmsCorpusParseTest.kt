@@ -8,9 +8,10 @@ import com.ivy.sms.parser.cbe.CbeSmsParser
 import com.ivy.sms.parser.dashen.DashenSmsParser
 import com.ivy.sms.parser.mpesa.MpesaSmsParser
 import com.ivy.sms.parser.telebirr.TelebirrSmsParser
+import com.ivy.sms.model.FinancialTransactionType
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import org.junit.Test
-import java.math.BigDecimal
 import java.time.Duration
 import java.time.Instant
 
@@ -27,8 +28,7 @@ class SmsCorpusParseTest {
     private val corpus = SmsCorpusGenerator(now).generate()
 
     private fun parse(sms: FakeSms) = registry.parse(SmsMessage(sms.sender, sms.body, sms.receivedAt))
-        ?.takeIf { it.amount.signum() > 0 && it.amount <= BigDecimal("1000000000") }
-        ?.takeIf { !(it.type.name == "INCOME" && it.description.orEmpty().contains("airtime", true)) }
+        ?.let { SmsImporter.validate(it, sms.body) }
 
     @Test
     fun `every bank SMS parses to what really happened`() {
@@ -43,7 +43,11 @@ class SmsCorpusParseTest {
                     "balance ${p.balanceAfter} != ${e.statedBalance}: ${e.sms.body}"
                 Duration.between(time, e.sms.receivedAt).abs() > Duration.ofMinutes(2) ->
                     "time $time vs received ${e.sms.receivedAt}: ${e.sms.body}"
-                Categorizer.guess(p)?.displayName != e.category ->
+                (p.type == FinancialTransactionType.CASH_WITHDRAWAL) != (e.toCash != null) ->
+                    "withdrawal ${p.type} vs toCash ${e.toCash}: ${e.sms.body}"
+                e.toCash != null && p.amount.compareTo(e.toCash) != 0 ->
+                    "cash ${p.amount} != ${e.toCash}: ${e.sms.body}"
+                e.toCash == null && Categorizer.guess(p)?.displayName != e.category ->
                     "category ${Categorizer.guess(p)?.displayName} != ${e.category}: ${e.sms.body}"
                 else -> null
             }
@@ -63,5 +67,6 @@ class SmsCorpusParseTest {
         val small = byProvider.filterValues { it < 20 } + com.ivy.sms.model.FinancialProvider.entries
             .filter { it !in byProvider }.associateWith { 0 }
         small.entries.shouldBeEmpty()
+        corpus.events.count { it.toCash != null } shouldBeGreaterThan 5
     }
 }
