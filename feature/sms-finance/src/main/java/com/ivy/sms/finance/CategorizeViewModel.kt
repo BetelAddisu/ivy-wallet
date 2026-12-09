@@ -40,6 +40,13 @@ class CategorizeViewModel @Inject constructor(
         }
     }
 
+    fun cashWithdrawal(item: SmsImporter.Pending) {
+        viewModelScope.launch {
+            importer.markCashWithdrawal(item.recordId)
+            load()
+        }
+    }
+
     fun skip(item: SmsImporter.Pending) {
         viewModelScope.launch {
             importer.skip(item.recordId)

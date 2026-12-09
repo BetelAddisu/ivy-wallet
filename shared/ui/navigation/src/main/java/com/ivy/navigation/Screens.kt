@@ -153,3 +153,9 @@ data object CategorizeScreen : Screen {
     override val isLegacy: Boolean
         get() = true
 }
+
+/** Bank fees, VAT and disaster-recovery fees from SMS, per month. */
+data object SmsFeesScreen : Screen {
+    override val isLegacy: Boolean
+        get() = true
+}

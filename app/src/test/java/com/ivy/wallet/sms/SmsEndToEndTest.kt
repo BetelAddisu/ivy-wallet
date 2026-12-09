@@ -15,6 +15,7 @@ import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.ivy.base.legacy.appContext
+import com.ivy.data.db.sms.SmsImportRecordDao
 import com.ivy.data.model.Account
 import com.ivy.data.model.Transaction
 import com.ivy.data.model.TransactionId
@@ -29,7 +30,7 @@ import com.ivy.sms.finance.CategorizeViewModel
 import com.ivy.sms.finance.SetupStep
 import com.ivy.sms.finance.SmsSetupViewModel
 import com.ivy.sms.model.FinancialProvider
-import com.ivy.sms.receive.SmsNoteReceiver
+import com.ivy.sms.receive.SmsNotificationReceiver
 import com.ivy.sms.receive.SmsWorker
 import com.ivy.wallet.domain.action.account.CalcAccBalanceAct
 import com.ivy.wallet.domain.action.wallet.CalcWalletBalanceAct
@@ -89,6 +90,8 @@ class SmsEndToEndTest {
     @Inject lateinit var calcWalletBalance: CalcWalletBalanceAct
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
+
+    @Inject lateinit var recordDao: SmsImportRecordDao
 
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val now = Instant.now()
@@ -238,27 +241,54 @@ class SmsEndToEndTest {
     }
 
     @Test
-    fun `an ATM withdrawal moves money to Cash and asks nothing`() {
+    fun `an ATM withdrawal moves money to Cash, asks nothing and lists its fees`() {
         runSetup(cash = "2500")
         val cbe = corpus.trueBalance(FinancialProvider.CBE)
-        val sms = FakeSms(
-            "CBE",
-            "Dear Miss Betel your Account 1****1964 has been debited with ETB 1000.00 at ATM CBE BOLE-02. " +
-                "Your Current Balance is ETB ${SmsCorpusGenerator.plain(cbe - BigDecimal("1000.00"))}. " +
-                "Thank you for Banking with CBE!.",
-            now.minusSeconds(60),
-        )
-        work(sms)
+        work(cbeAtmSms(cbe - BigDecimal("4016.80")))
 
-        balance(account("CBE")) shouldBe (cbe - BigDecimal("1000.00")).toDouble().plusOrMinus(CENT)
-        balance(account("Cash")) shouldBe (CASH + 1000.0).plusOrMinus(CENT)
-        walletBalance() shouldBe (trueNetWorth() + CASH).plusOrMinus(CENT)
+        balance(account("CBE")) shouldBe (cbe - BigDecimal("4016.80")).toDouble().plusOrMinus(CENT)
+        balance(account("Cash")) shouldBe (CASH + 4000.0).plusOrMinus(CENT)
+        // Only the fee left the wallet.
+        walletBalance() shouldBe (trueNetWorth() + CASH - 16.80).plusOrMinus(CENT)
         val transfer = transactions().filterIsInstance<Transfer>().single()
         transfer.title?.value shouldBe "Cash withdrawal"
-        transfer.category shouldBe null
+        transfer.description?.value shouldBe "fees ETB 14.70 · VAT ETB 2.10"
         runBlocking { importer.countPending() } shouldBe 0
         syncs().shouldBeEmpty()
-        notifications().single().extras.getString("android.title") shouldBe "ETB 1,000.00 moved to Cash"
+        val notification = notifications().single()
+        notification.extras.getString("android.title") shouldBe "ETB 4,016.80 moved to Cash"
+        notification.actions.map { it.title.toString() } shouldBe listOf("Add a note", "Not cash")
+
+        val fees = runBlocking { importer.feesByMonth() }.single()
+        fees.serviceCharges shouldBe 14.0.plusOrMinus(CENT)
+        fees.disasterRecovery shouldBe 0.70.plusOrMinus(CENT)
+        fees.vat shouldBe 2.10.plusOrMinus(CENT)
+    }
+
+    @Test
+    fun `Not cash turns a withdrawal back into spending to categorize`() {
+        runSetup(cash = "2500")
+        val cbe = corpus.trueBalance(FinancialProvider.CBE)
+        work(cbeAtmSms(cbe - BigDecimal("4016.80")))
+        val recordId = runBlocking { recordIdOf(transactions().filterIsInstance<Transfer>().single()) }
+
+        val intent = Intent(context, SmsNotificationReceiver::class.java)
+            .setAction(SmsNotificationReceiver.ACTION_NOT_CASH)
+            .putExtra(SmsNotificationReceiver.EXTRA_RECORD_ID, recordId.toString())
+        SmsNotificationReceiver().onReceive(context, intent)
+        waitUntil { runBlocking { importer.countPending() } == 1L }
+
+        transactions().filterIsInstance<Transfer>().shouldBeEmpty()
+        balance(account("Cash")) shouldBe CASH.plusOrMinus(CENT)
+        balance(account("CBE")) shouldBe (cbe - BigDecimal("4016.80")).toDouble().plusOrMinus(CENT)
+        waitUntil { notifications().any { it.extras.getString("android.title") == "What was ETB 4,016.80?" } }
+
+        // ...and the What was this? screen can make it a withdrawal again.
+        val vm = CategorizeViewModel(importer, categoryRepository)
+        waitUntil { !vm.loading && vm.items.size == 1 }
+        vm.cashWithdrawal(vm.items.single())
+        waitUntil { vm.items.isEmpty() }
+        balance(account("Cash")) shouldBe (CASH + 4000.0).plusOrMinus(CENT)
     }
 
     @Test
@@ -268,16 +298,17 @@ class SmsEndToEndTest {
         work(telebirrTransferSms(BigDecimal("150.00"), telebirr - BigDecimal("152.00"), now.minusSeconds(60)))
         val pending = runBlocking { importer.pending() }.single()
 
-        val intent = Intent(context, SmsNoteReceiver::class.java)
-            .putExtra(SmsNoteReceiver.EXTRA_RECORD_ID, pending.recordId.toString())
-        val input = RemoteInput.Builder(SmsNoteReceiver.KEY_NOTE).build()
-        val typed = Bundle().apply { putString(SmsNoteReceiver.KEY_NOTE, "lunch") }
+        val intent = Intent(context, SmsNotificationReceiver::class.java)
+            .setAction(SmsNotificationReceiver.ACTION_NOTE)
+            .putExtra(SmsNotificationReceiver.EXTRA_RECORD_ID, pending.recordId.toString())
+        val input = RemoteInput.Builder(SmsNotificationReceiver.KEY_NOTE).build()
+        val typed = Bundle().apply { putString(SmsNotificationReceiver.KEY_NOTE, "lunch") }
         RemoteInput.addResultsToIntent(arrayOf(input), intent, typed)
-        SmsNoteReceiver().onReceive(context, intent)
+        SmsNotificationReceiver().onReceive(context, intent)
         waitUntil { runBlocking { importer.countPending() } == 0L }
 
         val trn = runBlocking { transactionRepository.findById(TransactionId(pending.transactionId)) }!!
-        trn.description?.value shouldBe "lunch · fee ETB 2"
+        trn.description?.value shouldBe "lunch · fees ETB 1.74 · VAT ETB 0.26"
         runBlocking { categoryRepository.findById(trn.category!!) }?.name?.value shouldBe "Food & Drinks"
         waitUntil { notifications().any { it.extras.getString("android.title") == "Saved as Food & Drinks" } }
     }
@@ -481,6 +512,17 @@ class SmsEndToEndTest {
             "Your Current Balance is ETB ${SmsCorpusGenerator.plain(balance)}. Thank you for Banking with CBE!.",
         at,
     )
+
+    private fun cbeAtmSms(balance: BigDecimal) = FakeSms(
+        "CBE",
+        "Dear Miss Betel your Account 1****1964 has been debited with ETB 4016.8 including Service charge " +
+            "ETB14.00ETB0.70 and VAT(15%) ETB2.10. Your Current Balance is ETB ${SmsCorpusGenerator.plain(balance)}. " +
+            "Thank you for Banking with CBE!. For feedback https://shorturl.at/auUX0",
+        now.minusSeconds(60),
+    )
+
+    private suspend fun recordIdOf(trn: Transaction): java.util.UUID =
+        recordDao.findByTransactionId(trn.id.value)!!.id
 
     private fun dashenDebitSms(amount: String, balance: String, at: Instant) = FakeSms(
         "DashenBank",

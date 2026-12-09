@@ -50,9 +50,18 @@ two long SMS design docs. Default currency is ETB (`getDefaultFIATCurrency`).
   account + `Cash on hand`. Transactions come from live SMS only.
 - ATM/cash withdrawal → `SmsImporter.validate` turns the debit into
   `CASH_WITHDRAWAL` → Ivy `Transfer` bank → Cash (from = amount + fee,
-  to = amount). Notes: `SmsImporter.noteOf` (SMS "Reason:/Remark:…"),
-  `addNote(recordId, note)` (notification reply via `SmsNoteReceiver`, or
-  the note field in `CategorizeScreen`). The user note is kept in
+  to = amount). Also a bare UNKNOWN_DEBIT with fees, no counterparty and a
+  round (×100) amount: real CBE ATM/branch SMS look like that ("debited with
+  ETB 4016.8 including Service charge ETB14.00ETB0.70 and VAT(15%) ETB2.10";
+  fixtures `Cbe.ATM_WITHDRAWAL`/`BRANCH_WITHDRAWAL`). Fix-ups:
+  `undoCashWithdrawal` ("Not cash" notification button) and
+  `markCashWithdrawal` ("Cash withdrawal" chip). Notes: `SmsImporter.noteOf`
+  (SMS "Reason:/Remark:…"), `addNote(recordId, note)` (notification reply via
+  `SmsNotificationReceiver`, or the note field in `CategorizeScreen`).
+- Fees: amounts include them (balances match); the breakdown lives in
+  `sms_import_records` (fee/vat/drrf/totalAmount) and is shown, never
+  re-counted, by `SmsImporter.feesByMonth` → `SmsFeesScreen` (Settings →
+  Bank fees & taxes). The user note is kept in
   `sms_import_records.description` so a later note replaces it.
 - `SmsNotifier.notifyImported` posts one notification per imported SMS
   (id from the record id); channels `SMS_CATEGORY` (asks) and
@@ -119,5 +128,5 @@ two long SMS design docs. Default currency is ETB (`getDefaultFIATCurrency`).
   requires a CBE marker; only normalized merchant keys stored, never full
   account numbers.
 - CI: `ci-actions` modules need a Java 17 toolchain; exclude if missing.
-- Validation (Dec 2026): 469 debug unit tests pass (21 modules), detekt green,
+- Validation (Dec 2026): 478 debug unit tests pass (21 modules), detekt green,
   lintDebug green, assembleDebug succeeds.

@@ -180,21 +180,24 @@ class SmsCorpusGenerator(private val now: Instant, seed: Int = 42) {
         }
     }
 
+    /** The real CBE formats: the stated amount already includes the fees. */
     private fun cbeAtm(t: Instant) {
         val p = FinancialProvider.CBE
-        val a = money(listOf("500.00", "1000.00", "2000.00").random(random))
-        val bal = debit(p, a)
-        add(
-            t,
-            "CBE",
-            p,
-            a.negate(),
-            bal,
-            null,
-            "Dear Miss Betel your Account 1****1964 has been debited with ETB ${plain(a)} at ATM " +
-                "CBE BOLE-02. Your Current Balance is ETB ${plain(bal)}. Thank you for Banking with CBE!.",
-            toCash = a,
-        )
+        val atm = random.nextBoolean()
+        val a = money(listOf("500.00", "1000.00", "2000.00", "3000.00").random(random))
+        val total = a + if (atm) money("16.80") else money("11.50")
+        val bal = debit(p, total)
+        val body = if (atm) {
+            "Dear Miss Betel your Account 1****1964 has been debited with ETB " +
+                "${total.stripTrailingZeros().toPlainString()} including Service charge ETB14.00ETB0.70 and " +
+                "VAT(15%) ETB2.10. Your Current Balance is ETB ${plain(bal)}. Thank you for Banking with CBE!. " +
+                "For feedback https://shorturl.at/auUX0"
+        } else {
+            "Dear Miss Betel your Account 1****1964 has been debited with ETB ${plain(total)} including " +
+                "Service charge 10.00 and VAT(15%) 1.50. Your Current Balance is ETB ${plain(bal)}. " +
+                "Thank you for Banking with CBE!. For feedback https://shorturl.at/auUX0"
+        }
+        add(t, "CBE", p, total.negate(), bal, null, body, toCash = a)
     }
     // endregion
 

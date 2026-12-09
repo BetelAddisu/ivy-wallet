@@ -54,6 +54,7 @@ fun BoxWithConstraintsScope.CategorizeScreen(modifier: Modifier = Modifier) {
         categories = vm.categories,
         onBack = { nav.back() },
         onPick = vm::pick,
+        onCash = vm::cashWithdrawal,
         onSkip = vm::skip,
         modifier = modifier,
     )
@@ -68,6 +69,7 @@ fun CategorizeContent(
     categories: ImmutableList<Category>,
     onBack: () -> Unit,
     onPick: (SmsImporter.Pending, Category, String) -> Unit,
+    onCash: (SmsImporter.Pending) -> Unit,
     onSkip: (SmsImporter.Pending) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -97,6 +99,7 @@ fun CategorizeContent(
                         item = item,
                         categories = categories,
                         onPick = { category, note -> onPick(item, category, note) },
+                        onCash = { onCash(item) },
                         onSkip = { onSkip(item) },
                     )
                 }
@@ -112,6 +115,7 @@ private fun PendingCard(
     item: SmsImporter.Pending,
     categories: ImmutableList<Category>,
     onPick: (Category, String) -> Unit,
+    onCash: () -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -153,6 +157,8 @@ private fun PendingCard(
             categories.forEach { category ->
                 Chip(category.name.value, Color(category.color.value), onClick = { onPick(category, note) })
             }
+            // Took cash out (ATM, branch): money moves to the Cash account, not spent.
+            if (!item.isIncome) Chip("Cash withdrawal", Green, onClick = onCash)
             Chip("Skip", UI.colors.gray, onClick = onSkip)
         }
     }

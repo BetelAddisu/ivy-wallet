@@ -8,6 +8,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.nulls.shouldNotBeNull
 import org.junit.Test
+import java.math.BigDecimal
 import java.time.Instant
 
 class CbeSmsParserTest {
@@ -97,5 +98,28 @@ class CbeSmsParserTest {
     @Test
     fun `malformed CBE SMS returns null`() {
         parser.parse(sms(SmsFixtures.MALFORMED_CBE)) shouldBe null
+    }
+
+    @Test
+    fun `ATM withdrawal with fees inside the amount`() {
+        val parsed = parser.parse(sms(SmsFixtures.Cbe.ATM_WITHDRAWAL)).shouldNotBeNull()
+        parsed.type shouldBe FinancialTransactionType.UNKNOWN_DEBIT
+        parsed.amount shouldBe BigDecimal("4000.00")
+        parsed.fee shouldBe BigDecimal("14.00")
+        parsed.disasterRecoveryFee shouldBe BigDecimal("0.70")
+        parsed.vat shouldBe BigDecimal("2.10")
+        parsed.totalAmount shouldBe BigDecimal("4016.80")
+        parsed.balanceAfter shouldBe BigDecimal("21855.07")
+    }
+
+    @Test
+    fun `branch withdrawal with fees inside the amount`() {
+        val parsed = parser.parse(sms(SmsFixtures.Cbe.BRANCH_WITHDRAWAL)).shouldNotBeNull()
+        parsed.amount shouldBe BigDecimal("5000.00")
+        parsed.fee shouldBe BigDecimal("10.00")
+        parsed.disasterRecoveryFee shouldBe null
+        parsed.vat shouldBe BigDecimal("1.50")
+        parsed.totalAmount shouldBe BigDecimal("5011.50")
+        parsed.balanceAfter shouldBe BigDecimal("11851.61")
     }
 }

@@ -20,6 +20,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
+import java.time.YearMonth
 import java.util.TimeZone
 import java.util.UUID
 
@@ -70,7 +71,24 @@ class SmsScreensPaparazziTest(
                     }.toImmutableList(),
                     onBack = {},
                     onPick = { _, _, _ -> },
+                    onCash = {},
                     onSkip = {},
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `fees and taxes`() {
+        snapshot(theme) {
+            IvyWalletPreview(legacyTheme()) {
+                SmsFeesContent(
+                    loading = false,
+                    months = persistentListOf(
+                        SmsImporter.MonthFees(YearMonth.of(2026, 12), 38.0, 5.70, 1.40, 2.0, 6),
+                        SmsImporter.MonthFees(YearMonth.of(2026, 11), 52.5, 7.88, 2.10, 0.0, 9),
+                    ),
+                    onBack = {},
                 )
             }
         }

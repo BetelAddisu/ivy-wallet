@@ -54,6 +54,7 @@ import com.ivy.navigation.FeaturesScreen
 import com.ivy.navigation.CategorizeScreen
 import com.ivy.navigation.ImportScreen
 import com.ivy.navigation.SmsSetupScreen
+import com.ivy.navigation.SmsFeesScreen
 import com.ivy.navigation.Navigation
 import com.ivy.navigation.ReleasesScreen
 import com.ivy.navigation.navigation
@@ -260,6 +261,16 @@ private fun BoxWithConstraintsScope.UI(
                 text = "Categorize SMS transactions",
             ) {
                 nav.navigateTo(CategorizeScreen)
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            SettingsDefaultButton(
+                icon = R.drawable.ic_custom_bills_s,
+                text = "Bank fees & taxes",
+                description = "Service charges, VAT and DRRF from your bank SMS",
+            ) {
+                nav.navigateTo(SmsFeesScreen)
             }
         }
 

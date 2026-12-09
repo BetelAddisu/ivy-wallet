@@ -238,7 +238,7 @@ class SmsImporterTest {
         val result = importer.import(sms(body, "CBE"), emptySet())
 
         result.shouldBeInstanceOf<SmsImporter.Result.Imported>()
-        result.transaction.description?.value shouldBe "lunch with Abel · fee ETB 0.61"
+        result.transaction.description?.value shouldBe "lunch with Abel · fees ETB 0.53 · VAT ETB 0.08"
         result.categoryName shouldBe "Food & Drinks"
         result.needsCategory shouldBe false
     }
@@ -254,7 +254,7 @@ class SmsImporterTest {
     @Test
     fun `description is just the fee, no SMS clutter`() = runTest {
         val result = importer.import(sms(SmsFixtures.Cbe.OUTGOING_TRANSFER, "CBE"), emptySet())
-        (result as SmsImporter.Result.Imported).transaction.description?.value shouldBe "fee ETB 0.61"
+        (result as SmsImporter.Result.Imported).transaction.description?.value shouldBe "fees ETB 0.53 · VAT ETB 0.08"
     }
 
     @Test
@@ -264,12 +264,13 @@ class SmsImporterTest {
         result.needsCategory shouldBe true
 
         importer.addNote(result.recordId, "  money for Degu ") shouldBe null
-        transactions.getValue(result.transaction.id.value).description?.value shouldBe "money for Degu · fee ETB 0.61"
+        transactions.getValue(result.transaction.id.value).description?.value shouldBe
+            "money for Degu · fees ETB 0.53 · VAT ETB 0.08"
         importer.countPending() shouldBe 1
 
         importer.addNote(result.recordId, "taxi to Bole") shouldBe "Transport"
         val trn = transactions.getValue(result.transaction.id.value)
-        trn.description?.value shouldBe "taxi to Bole · fee ETB 0.61"
+        trn.description?.value shouldBe "taxi to Bole · fees ETB 0.53 · VAT ETB 0.08"
         categoryName(trn.category) shouldBe "Transport"
         importer.countPending() shouldBe 0
         // A note never teaches the merchant rule: one person gets paid for many things.
@@ -286,6 +287,69 @@ class SmsImporterTest {
         val trn = transactions.getValue(result.transaction.id.value)
         trn.category shouldBe shopping.id
         trn.description?.value?.startsWith("new shoes") shouldBe true
+    }
+
+    @Test
+    fun `real CBE ATM and branch withdrawals go to Cash with their fees itemized`() = runTest {
+        val atm = importer.import(sms(SmsFixtures.Cbe.ATM_WITHDRAWAL, "CBE"), emptySet())
+        val branch = importer.import(sms(SmsFixtures.Cbe.BRANCH_WITHDRAWAL, "CBE"), emptySet())
+
+        val a = (atm as SmsImporter.Result.Imported).transaction.shouldBeInstanceOf<Transfer>()
+        a.fromValue.amount.value shouldBe (4016.80 plusOrMinus 0.001)
+        a.toValue.amount.value shouldBe (4000.0 plusOrMinus 0.001)
+        a.description?.value shouldBe "fees ETB 14.70 · VAT ETB 2.10"
+        val b = (branch as SmsImporter.Result.Imported).transaction.shouldBeInstanceOf<Transfer>()
+        b.toValue.amount.value shouldBe (5000.0 plusOrMinus 0.001)
+        b.description?.value shouldBe "fees ETB 10.00 · VAT ETB 1.50"
+
+        balanceOf(importer.cashAccount()) shouldBe (9000.0 plusOrMinus 0.001)
+        balanceOf(importer.accountFor(FinancialProvider.CBE)) shouldBe (-9028.30 plusOrMinus 0.001)
+        importer.countPending() shouldBe 0
+    }
+
+    @Test
+    fun `a bare debit with an odd amount or no fee is still asked about`() = runTest {
+        val odd = SmsFixtures.Cbe.BRANCH_WITHDRAWAL.replace("5011.50", "4361.50")
+        val result = importer.import(sms(odd, "CBE"), emptySet())
+        (result as SmsImporter.Result.Imported).transaction.shouldBeInstanceOf<Expense>()
+        result.needsCategory shouldBe true
+    }
+
+    @Test
+    fun `fees and taxes are summed per month, separately from the amounts`() = runTest {
+        importer.import(sms(SmsFixtures.Cbe.ATM_WITHDRAWAL, "CBE"), emptySet())
+        importer.import(sms(SmsFixtures.Cbe.OUTGOING_TRANSFER, "CBE"), emptySet())
+        importer.import(sms(SmsFixtures.Cbe.INCOMING_TRANSFER, "CBE"), emptySet())
+
+        val month = importer.feesByMonth().single()
+        month.month shouldBe java.time.YearMonth.of(2026, 8)
+        month.serviceCharges shouldBe (14.50 plusOrMinus 0.001)
+        month.vat shouldBe (2.18 plusOrMinus 0.001)
+        month.disasterRecovery shouldBe (0.73 plusOrMinus 0.001)
+        month.other shouldBe (0.0 plusOrMinus 0.001)
+        month.total shouldBe (17.41 plusOrMinus 0.001)
+        month.transactions shouldBe 2
+    }
+
+    @Test
+    fun `a withdrawal can be undone, and a debit can be marked as one`() = runTest {
+        val result = importer.import(sms(SmsFixtures.Cbe.ATM_WITHDRAWAL, "CBE"), emptySet())
+        result as SmsImporter.Result.Imported
+        val cbe = importer.accountFor(FinancialProvider.CBE)
+
+        val pending = importer.undoCashWithdrawal(result.recordId)!!
+        pending.title shouldBe "CBE debit"
+        pending.amount shouldBe (4016.80 plusOrMinus 0.001)
+        transactions.getValue(result.transaction.id.value).shouldBeInstanceOf<Expense>()
+        balanceOf(importer.cashAccount()) shouldBe (0.0 plusOrMinus 0.001)
+        balanceOf(cbe) shouldBe (-4016.80 plusOrMinus 0.001)
+        importer.countPending() shouldBe 1
+
+        importer.markCashWithdrawal(result.recordId) shouldBe true
+        transactions.getValue(result.transaction.id.value).shouldBeInstanceOf<Transfer>()
+        balanceOf(importer.cashAccount()) shouldBe (4000.0 plusOrMinus 0.001)
+        balanceOf(cbe) shouldBe (-4016.80 plusOrMinus 0.001)
+        importer.countPending() shouldBe 0
     }
 
     private fun registry() = ProviderParserRegistry(
@@ -312,6 +376,7 @@ class SmsImporterTest {
     private fun recordDao() = mockk<SmsImportRecordDao> {
         coEvery { findByDedupKey(any()) } answers { records.values.firstOrNull { it.dedupKey == firstArg() } }
         coEvery { findById(any()) } answers { records[firstArg()] }
+        coEvery { findAll() } answers { records.values.toList() }
         coEvery { findAllByStatus(any()) } answers { records.values.filter { it.status == firstArg() } }
         coEvery { countByStatus(any()) } answers { records.values.count { it.status == firstArg() }.toLong() }
         coEvery { findLatestByProvider(any()) } answers {

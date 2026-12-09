@@ -8,7 +8,7 @@ import androidx.core.app.RemoteInput
 import com.ivy.data.model.Income
 import com.ivy.data.model.Transfer
 import com.ivy.domain.AppStarter
-import com.ivy.sms.receive.SmsNoteReceiver
+import com.ivy.sms.receive.SmsNotificationReceiver
 import com.ivy.wallet.android.notification.IvyNotificationChannel
 import com.ivy.wallet.android.notification.NotificationService
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -20,7 +20,7 @@ import javax.inject.Inject
  * One notification per recorded SMS transaction, with an "Add a note" reply:
  * - not sure of the category: "What was ETB 250?" (tap → categorize screen)
  * - sure: "ETB 250 · Food & Drinks"
- * - ATM: "ETB 2,000 moved to Cash"
+ * - ATM: "ETB 2,000 moved to Cash", with a "Not cash" button for a wrong guess
  */
 class SmsNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -39,15 +39,25 @@ class SmsNotifier @Inject constructor(
                 "$sign$amount · ${imported.categoryName.orEmpty()}".trimEnd(' ', '·') to title
             }
         }
-        val ask = imported.needsCategory
+        show(imported.recordId, heading, text, ask = imported.needsCategory, withdrawal = trn is Transfer)
+    }
+
+    /** After "Not cash": the transaction is an expense again and needs a category. */
+    fun askAgain(pending: SmsImporter.Pending) {
+        val heading = "What was ${pending.currency} ${format(pending.amount)}?"
+        show(pending.recordId, heading, "${pending.title} · tap to pick a category", ask = true, withdrawal = false)
+    }
+
+    private fun show(recordId: UUID, heading: String, text: String, ask: Boolean, withdrawal: Boolean) {
         val channel = if (ask) IvyNotificationChannel.SMS_CATEGORY else IvyNotificationChannel.SMS_IMPORTED
         val priority = if (ask) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_LOW
-        val id = notificationId(imported.recordId)
+        val id = notificationId(recordId)
         val notification = notificationService.defaultIvyNotification(channel, priority = priority)
             .setContentTitle(heading)
             .setContentText(text)
-            .setContentIntent(openApp(imported.needsCategory, id))
-            .addAction(noteAction(imported.recordId, id))
+            .setContentIntent(openApp(ask, id))
+            .addAction(noteAction(recordId, id))
+        if (withdrawal) notification.addAction(notCashAction(recordId, id))
         notificationService.showNotification(notification, id)
     }
 
@@ -74,9 +84,10 @@ class SmsNotifier @Inject constructor(
     }
 
     private fun noteAction(recordId: UUID, requestCode: Int): NotificationCompat.Action {
-        val intent = Intent(context, SmsNoteReceiver::class.java)
+        val intent = Intent(context, SmsNotificationReceiver::class.java)
+            .setAction(SmsNotificationReceiver.ACTION_NOTE)
             .setPackage(context.packageName)
-            .putExtra(SmsNoteReceiver.EXTRA_RECORD_ID, recordId.toString())
+            .putExtra(SmsNotificationReceiver.EXTRA_RECORD_ID, recordId.toString())
         // Mutable: the system writes the typed text into the intent.
         val pending = PendingIntent.getBroadcast(
             context,
@@ -84,11 +95,25 @@ class SmsNotifier @Inject constructor(
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         )
-        val input = RemoteInput.Builder(SmsNoteReceiver.KEY_NOTE).setLabel("What was it for?").build()
+        val input = RemoteInput.Builder(SmsNotificationReceiver.KEY_NOTE).setLabel("What was it for?").build()
         return NotificationCompat.Action.Builder(0, "Add a note", pending)
             .addRemoteInput(input)
             .setAllowGeneratedReplies(false)
             .build()
+    }
+
+    private fun notCashAction(recordId: UUID, requestCode: Int): NotificationCompat.Action {
+        val intent = Intent(context, SmsNotificationReceiver::class.java)
+            .setAction(SmsNotificationReceiver.ACTION_NOT_CASH)
+            .setPackage(context.packageName)
+            .putExtra(SmsNotificationReceiver.EXTRA_RECORD_ID, recordId.toString())
+        val pending = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Action.Builder(0, "Not cash", pending).build()
     }
 
     companion object {

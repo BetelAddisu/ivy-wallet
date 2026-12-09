@@ -37,7 +37,10 @@ import com.ivy.sms.model.ParsedFinancialTransaction
 import com.ivy.sms.model.SmsMessage
 import com.ivy.sms.parser.ProviderParserRegistry
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Instant
+import java.time.YearMonth
+import java.time.ZoneId
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -101,6 +104,18 @@ class SmsImporter @Inject constructor(
         val provider: String,
         val note: String?,
     )
+
+    /** Bank fees and taxes of one month, already included in the transactions' amounts. */
+    data class MonthFees(
+        val month: YearMonth,
+        val serviceCharges: Double,
+        val vat: Double,
+        val disasterRecovery: Double,
+        val other: Double,
+        val transactions: Int,
+    ) {
+        val total: Double get() = serviceCharges + vat + disasterRecovery + other
+    }
 
     /** Parses and validates; null for non-financial or unsafe messages. */
     fun parse(message: SmsMessage): ParsedFinancialTransaction? =
@@ -303,6 +318,69 @@ class SmsImporter @Inject constructor(
         return targets.size
     }
 
+    /**
+     * The user says this debit was cash they took out: it becomes a transfer
+     * from the bank to Cash (the fee stays spent). @return false if it can't be.
+     */
+    suspend fun markCashWithdrawal(recordId: UUID): Boolean {
+        val record = recordDao.findById(recordId)
+        val trn = record?.importedTransactionId?.let { transactionRepository.findById(TransactionId(it)) } as? Expense
+            ?: return false
+        val cash = PositiveValue(PositiveDouble.unsafe(record.amount), trn.value.asset)
+        transactionRepository.save(
+            Transfer(
+                id = trn.id, title = text(WITHDRAWAL_TITLE), description = trn.description, category = null,
+                time = trn.time, settled = true, metadata = trn.metadata, tags = trn.tags,
+                fromAccount = trn.account, fromValue = trn.value, toAccount = cashAccount(), toValue = cash,
+            )
+        )
+        writeRecordDao.updateStatus(recordId, STATUS_IMPORTED)
+        dataObserver.post(DataWriteEvent.AllDataChange)
+        return true
+    }
+
+    /**
+     * The user says a detected withdrawal wasn't cash: it becomes an expense again
+     * and waits for a category. @return it as a pending question, or null.
+     */
+    suspend fun undoCashWithdrawal(recordId: UUID): Pending? {
+        val record = recordDao.findById(recordId)
+        val trn = record?.importedTransactionId?.let { transactionRepository.findById(TransactionId(it)) } as? Transfer
+            ?: return null
+        val provider = FinancialProvider.entries.firstOrNull { it.name == record.provider }
+        transactionRepository.save(
+            Expense(
+                id = trn.id, title = text("${provider?.displayName ?: record.provider} debit"),
+                description = trn.description, category = null, time = trn.time, settled = true,
+                metadata = trn.metadata, tags = trn.tags, value = trn.fromValue, account = trn.fromAccount,
+            )
+        )
+        writeRecordDao.updateStatus(recordId, STATUS_NEEDS_CATEGORY)
+        dataObserver.post(DataWriteEvent.AllDataChange)
+        return pending().firstOrNull { it.recordId == recordId }
+    }
+
+    /**
+     * Service charges, VAT and disaster-recovery fees per month, newest first.
+     * They are already inside each transaction's amount; this is a separate view,
+     * never counted again.
+     */
+    suspend fun feesByMonth(zone: ZoneId = ADDIS): List<MonthFees> = recordDao.findAll()
+        .filter { r -> r.importedTransactionId?.let { transactionRepository.findById(TransactionId(it)) } != null }
+        .filter { feesOf(it) > 0.0 }
+        .groupBy { YearMonth.from(it.smsReceivedAt.atZone(zone)) }
+        .map { (month, records) ->
+            MonthFees(
+                month = month,
+                serviceCharges = records.sumOf { it.fee ?: 0.0 },
+                vat = records.sumOf { it.vat ?: 0.0 },
+                disasterRecovery = records.sumOf { it.drrf ?: 0.0 },
+                other = records.sumOf { otherFeesOf(it) },
+                transactions = records.size,
+            )
+        }
+        .sortedByDescending { it.month }
+
     suspend fun skip(recordId: UUID) {
         writeRecordDao.updateStatus(recordId, STATUS_IMPORTED)
     }
@@ -453,12 +531,38 @@ class SmsImporter @Inject constructor(
             val debit = parsed.type == FinancialTransactionType.EXPENSE ||
                 parsed.type == FinancialTransactionType.TRANSFER ||
                 parsed.type == FinancialTransactionType.UNKNOWN_DEBIT
-            val withdrawal = debit && WITHDRAWAL.containsMatchIn(body)
+            val withdrawal = debit && (WITHDRAWAL.containsMatchIn(body) || looksLikeCashWithdrawal(parsed))
             return when {
                 !safe || airtimeGift -> null
                 withdrawal -> parsed.copy(type = FinancialTransactionType.CASH_WITHDRAWAL)
                 else -> parsed
             }
+        }
+
+        /**
+         * CBE sends ATM and branch withdrawals as a bare "debited with ETB 4016.8
+         * including Service charge …": nobody on the other side, a fee, and a
+         * round amount (ETB 4,000). A wrong guess can be undone from the notification.
+         */
+        private fun looksLikeCashWithdrawal(parsed: ParsedFinancialTransaction): Boolean {
+            val nobody = parsed.merchantName == null && parsed.counterpartyName == null
+            val charged = listOfNotNull(parsed.fee, parsed.vat, parsed.disasterRecoveryFee).any { it.signum() > 0 }
+            val round = parsed.amount.remainder(ROUND_CASH).signum() == 0
+            return parsed.type == FinancialTransactionType.UNKNOWN_DEBIT && nobody && charged && round
+        }
+
+        private val ROUND_CASH = BigDecimal(100)
+        private val ADDIS: ZoneId = ZoneId.of("Africa/Addis_Ababa")
+        const val WITHDRAWAL_TITLE = "Cash withdrawal"
+
+        private fun feesOf(r: SmsImportRecordEntity): Double =
+            (r.fee ?: 0.0) + (r.vat ?: 0.0) + (r.drrf ?: 0.0) + otherFeesOf(r)
+
+        /** Fees the SMS didn't itemize: total − amount − the itemized ones. */
+        private fun otherFeesOf(r: SmsImportRecordEntity): Double {
+            val itemized = (r.fee ?: 0.0) + (r.vat ?: 0.0) + (r.drrf ?: 0.0)
+            val rest = (r.totalAmount ?: r.amount) - r.amount - itemized
+            return if (rest > MIN_DIFF) rest else 0.0
         }
 
         /** The note the sender typed, when the SMS carries one. */
@@ -510,7 +614,7 @@ class SmsImporter @Inject constructor(
                 parsed.merchantName != null -> parsed.merchantName
                 who != null && parsed.type == FinancialTransactionType.TRANSFER -> "To $who"
                 who != null -> "From $who"
-                parsed.type == FinancialTransactionType.CASH_WITHDRAWAL -> "Cash withdrawal"
+                parsed.type == FinancialTransactionType.CASH_WITHDRAWAL -> WITHDRAWAL_TITLE
                 parsed.description != null -> parsed.description
                 parsed.type == FinancialTransactionType.INCOME ||
                     parsed.type == FinancialTransactionType.UNKNOWN_CREDIT -> "${parsed.provider.displayName} credit"
@@ -518,13 +622,19 @@ class SmsImporter @Inject constructor(
             }.orEmpty().take(MAX_TITLE)
         }
 
-        /** Shown under the title in Ivy's lists: the note, then the fee. */
-        fun descriptionOf(parsed: ParsedFinancialTransaction, note: String?): String = listOfNotNull(
-            note,
-            parsed.description?.takeIf { note == null && !it.startsWith("telebirr account") },
-            (totalOf(parsed) - parsed.amount).takeIf { it.signum() > 0 }
-                ?.let { "fee ${parsed.currency} ${it.stripTrailingZeros().toPlainString()}" },
-        ).joinToString(SEPARATOR)
+        /** Shown under the title in Ivy's lists: the note, then fees and VAT. */
+        fun descriptionOf(parsed: ParsedFinancialTransaction, note: String?): String {
+            val allFees = totalOf(parsed) - parsed.amount
+            val vat = parsed.vat?.takeIf { it.signum() > 0 && allFees.signum() > 0 && it <= allFees }
+            val fees = allFees - (vat ?: BigDecimal.ZERO)
+            fun etb(v: BigDecimal): String = "${parsed.currency} ${v.setScale(2, RoundingMode.HALF_UP).toPlainString()}"
+            return listOfNotNull(
+                note,
+                parsed.description?.takeIf { note == null && !it.startsWith("telebirr account") },
+                fees.takeIf { it.signum() > 0 }?.let { "fees ${etb(it)}" },
+                vat?.let { "VAT ${etb(it)}" },
+            ).joinToString(SEPARATOR)
+        }
 
         private fun text(value: String): NotBlankTrimmedString? = NotBlankTrimmedString.from(value).getOrNull()
 

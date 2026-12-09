@@ -15,9 +15,12 @@ import timber.log.Timber
 import java.util.UUID
 import javax.inject.Inject
 
-/** Saves the note typed into a transaction notification's "Add a note" reply. */
+/**
+ * Buttons on a transaction notification: "Add a note" (inline reply) and, on a
+ * detected cash withdrawal, "Not cash" (turns it back into an expense to categorize).
+ */
 @AndroidEntryPoint
-class SmsNoteReceiver : BroadcastReceiver() {
+class SmsNotificationReceiver : BroadcastReceiver() {
 
     @Inject
     lateinit var importer: SmsImporter
@@ -27,18 +30,22 @@ class SmsNoteReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val recordId = intent.getStringExtra(EXTRA_RECORD_ID)
-            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: return
         val note = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_NOTE)?.toString()?.trim()
-        if (recordId == null || note.isNullOrEmpty()) return
+        val notCash = intent.action == ACTION_NOT_CASH
+        if (!notCash && note.isNullOrEmpty()) return
 
         // Null when called outside a real broadcast (tests).
         val pending: PendingResult? = goAsync()
         scope.launch {
             try {
-                val category = importer.addNote(recordId, note)
-                notifier.noteSaved(recordId, note, category)
+                if (notCash) {
+                    importer.undoCashWithdrawal(recordId)?.let(notifier::askAgain)
+                } else if (note != null) {
+                    notifier.noteSaved(recordId, note, importer.addNote(recordId, note))
+                }
             } catch (e: Exception) {
-                Timber.w(e, "Saving SMS note failed")
+                Timber.w(e, "SMS notification action failed")
             } finally {
                 pending?.finish()
             }
@@ -46,6 +53,8 @@ class SmsNoteReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        const val ACTION_NOTE = "com.ivy.sms.ACTION_NOTE"
+        const val ACTION_NOT_CASH = "com.ivy.sms.ACTION_NOT_CASH"
         const val EXTRA_RECORD_ID = "sms_record_id"
         const val KEY_NOTE = "sms_note"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

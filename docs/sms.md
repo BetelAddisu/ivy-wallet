@@ -44,19 +44,34 @@ save.
 - If the SMS states the new balance, the account is synced to it
   (`Balance sync` transaction) so missed SMS can't make the net worth drift.
 - "You received ETB 5 airtime" is phone credit, not money, so it's ignored.
-- **ATM / cash withdrawals** (a debit whose SMS says `ATM`, `withdrawal`,
-  `withdrawn`, `cash out`, `አውጥተዋል`; not "ATM card" payments) become an Ivy
-  **transfer** from the bank account to `Cash`: the bank loses amount + fee,
-  Cash gains the amount. Not spending, no category question.
+- **ATM / cash withdrawals** become an Ivy **transfer** from the bank account
+  to `Cash`: the bank loses amount + fee, Cash gains the amount. Not spending,
+  no category question. Detected when the SMS says `ATM`, `withdrawal`,
+  `withdrawn`, `cash out`, `አውጥተዋል` (not "ATM card" payments), or when it is
+  a bare debit with a fee, nobody on the other side and a round amount
+  (multiple of ETB 100). That is how CBE sends real ATM and branch
+  withdrawals: `debited with ETB 4016.8 including Service charge
+  ETB14.00ETB0.70 and VAT(15%) ETB2.10`. A wrong guess: **Not cash** on the
+  notification makes it an expense to categorize; the other way round, the
+  **Cash withdrawal** chip on "What was this?".
+- **Fees inside the amount** (CBE "including Service charge …"): the parser
+  splits the stated amount into principal + service charge + DRRF (the second
+  number, 5% of the charge) + VAT.
 - **Notes**: if the SMS carries one (`Reason: …`, `Remark: …`, `Narration: …`,
   `Comment: …`, `Purpose: …`) it becomes the transaction's description
   (shown under the title in Ivy's lists) and is also used to guess the
-  category. Otherwise the description is just the fee (`fee ETB 0.61`).
+  category. The description also lists the fees: `fees ETB 14.70 · VAT ETB 2.10`.
+- **Fees & taxes, tracked separately but counted once**: each transaction's
+  amount includes its fees (so balances match the bank); the breakdown is
+  stored beside it in `sms_import_records` (`fee`, `vat`, `drrf`,
+  `totalAmount`). Settings → **Bank fees & taxes** (`SmsFeesScreen`,
+  `SmsImporter.feesByMonth`) shows service charges, VAT, disaster recovery
+  and other fees per month.
 - **Every recorded transaction notifies** (`SmsNotifier`), with an
-  **Add a note** reply (`SmsNoteReceiver`, not exported):
+  **Add a note** reply (`SmsNotificationReceiver`, not exported):
   - sure: `−ETB 20.00 · Groceries` (quiet channel "Recorded from SMS"),
   - not sure: `What was ETB 30.00?` (tap → What was this?),
-  - ATM: `ETB 1,000.00 moved to Cash`.
+  - ATM: `ETB 4,016.80 moved to Cash`, plus a **Not cash** button.
   The typed note goes first in the description (replacing an earlier note,
   keeping the fee). If the transaction still needs a category and the note
   names one ("lunch", "taxi"), it is categorized from it, without teaching
@@ -91,7 +106,7 @@ save.
 | `shared/data/sms/.../SmsImporter.kt` | The whole pipeline |
 | `shared/data/sms/.../Categorizer.kt` | Keyword rules |
 | `shared/data/sms/.../receive/` | Broadcast receiver + worker |
-| `feature/sms-finance/` | `SmsSetupScreen`, `CategorizeScreen` |
+| `feature/sms-finance/` | `SmsSetupScreen`, `CategorizeScreen`, `SmsFeesScreen` |
 | `shared/data/core/.../db/sms/` | Room tables (dedup records, learned rules, provider→account) |
 
 ## Tests
