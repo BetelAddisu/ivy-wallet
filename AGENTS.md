@@ -104,5 +104,5 @@ two long SMS design docs. Default currency is ETB (`getDefaultFIATCurrency`).
   requires a CBE marker; only normalized merchant keys stored, never full
   account numbers.
 - CI: `ci-actions` modules need a Java 17 toolchain; exclude if missing.
-- Validation (Dec 2026): 422 debug unit tests pass, detekt green,
+- Validation (Dec 2026): 461 debug unit tests pass (21 modules), detekt green,
   lintDebug green, assembleDebug succeeds.
