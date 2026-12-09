@@ -51,7 +51,9 @@ import com.ivy.navigation.AttributionsScreen
 import com.ivy.navigation.ContributorsScreen
 import com.ivy.navigation.ExchangeRatesScreen
 import com.ivy.navigation.FeaturesScreen
+import com.ivy.navigation.CategorizeScreen
 import com.ivy.navigation.ImportScreen
+import com.ivy.navigation.SmsSetupScreen
 import com.ivy.navigation.Navigation
 import com.ivy.navigation.ReleasesScreen
 import com.ivy.navigation.navigation
@@ -238,6 +240,30 @@ private fun BoxWithConstraintsScope.UI(
         }
 
         item {
+            SettingsSectionDivider(text = "Bank SMS")
+
+            Spacer(Modifier.height(16.dp))
+
+            val nav = navigation()
+            SettingsPrimaryButton(
+                icon = R.drawable.ic_custom_account_s,
+                text = "Set up from SMS",
+                backgroundGradient = GradientGreen
+            ) {
+                nav.navigateTo(SmsSetupScreen)
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            SettingsDefaultButton(
+                icon = R.drawable.ic_custom_category_s,
+                text = "Categorize SMS transactions",
+            ) {
+                nav.navigateTo(CategorizeScreen)
+            }
+        }
+
+        item {
             SettingsSectionDivider(text = stringResource(R.string.import_export))
 
             Spacer(Modifier.height(16.dp))
@@ -252,6 +278,7 @@ private fun BoxWithConstraintsScope.UI(
             SettingsDefaultButton(
                 icon = R.drawable.ic_vue_security_shield,
                 text = stringResource(R.string.backup_data),
+                description = "Choose Google Drive in the file picker to keep it in your Google account.",
                 iconPadding = 8.dp
             ) {
                 onBackupData()

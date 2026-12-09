@@ -21,13 +21,23 @@ class ProviderParserRegistry @Inject constructor(
      * Returns the normalized transaction for [message], or null when the
      * message is not recognized as a supported financial SMS.
      */
-    fun parse(message: SmsMessage): ParsedFinancialTransaction? {
-        for (parser in parsers) {
-            if (parser.canParse(message)) {
-                return parser.parse(message)
-            }
+    fun parse(message: SmsMessage): ParsedFinancialTransaction? =
+        ordered.asSequence()
+            .filter { it.canParse(message) }
+            .firstNotNullOfOrNull { it.parse(message) }
+
+    /**
+     * Most specific detection first: Dashen relies partly on generic wording
+     * ("transferred … ETB … service fee") that telebirr/CBE SMS share too.
+     */
+    private val ordered: List<FinancialSmsParser> = parsers.sortedBy {
+        when (it.provider()) {
+            FinancialProvider.TELEBIRR -> 0
+            FinancialProvider.CBE -> 1
+            FinancialProvider.MPESA -> 2
+            FinancialProvider.DASHEN -> 3
+            null -> 4
         }
-        return null
     }
 
     /** The set of providers that have a registered parser. */

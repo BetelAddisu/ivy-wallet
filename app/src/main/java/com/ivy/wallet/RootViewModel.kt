@@ -9,16 +9,16 @@ import com.ivy.base.legacy.Theme
 import com.ivy.base.legacy.stringRes
 import com.ivy.base.model.TransactionType
 import com.ivy.data.db.dao.read.SettingsDao
-import com.ivy.data.repository.LegalRepository
 import com.ivy.frp.test.TestIdlingResource
 import com.ivy.legacy.IvyWalletCtx
 import com.ivy.legacy.utils.ioThread
 import com.ivy.legacy.utils.readOnly
-import com.ivy.navigation.DisclaimerScreen
+import com.ivy.navigation.CategorizeScreen
 import com.ivy.navigation.EditTransactionScreen
 import com.ivy.navigation.MainScreen
 import com.ivy.navigation.Navigation
 import com.ivy.navigation.OnboardingScreen
+import com.ivy.sms.SmsNotifier
 import com.ivy.ui.R
 import com.ivy.wallet.domain.deprecated.logic.notification.TransactionReminderLogic
 import com.ivy.wallet.migrations.MigrationsManager
@@ -42,7 +42,6 @@ class RootViewModel @Inject constructor(
     private val sharedPrefs: SharedPrefs,
     private val transactionReminderLogic: TransactionReminderLogic,
     private val migrationsManager: MigrationsManager,
-    private val legalRepo: LegalRepository,
 ) : ViewModel() {
 
     companion object {
@@ -84,9 +83,6 @@ class RootViewModel @Inject constructor(
                 } else {
                     nav.navigateTo(OnboardingScreen)
                 }
-                if (!legalRepo.isDisclaimerAccepted()) {
-                    nav.navigateTo(DisclaimerScreen)
-                }
             }
 
             TestIdlingResource.decrement()
@@ -104,15 +100,13 @@ class RootViewModel @Inject constructor(
         }
     }
 
-    @Suppress("SwallowedException")
     private fun handleSpecialStart(intent: Intent): Boolean {
-        val addTrnType: TransactionType? = try {
-            intent.getSerializableExtra(EXTRA_ADD_TRANSACTION_TYPE) as? TransactionType
-                ?: TransactionType.valueOf(intent.getStringExtra(EXTRA_ADD_TRANSACTION_TYPE) ?: "")
-        } catch (e: IllegalArgumentException) {
-            null
+        if (intent.getBooleanExtra(SmsNotifier.EXTRA_OPEN_CATEGORIZE, false)) {
+            nav.navigateTo(MainScreen)
+            nav.navigateTo(CategorizeScreen)
+            return true
         }
-
+        val addTrnType = addTransactionType(intent)
         if (addTrnType != null) {
             nav.navigateTo(
                 EditTransactionScreen(
@@ -120,11 +114,16 @@ class RootViewModel @Inject constructor(
                     type = addTrnType
                 )
             )
-
-            return true
         }
+        return addTrnType != null
+    }
 
-        return false
+    @Suppress("SwallowedException")
+    private fun addTransactionType(intent: Intent): TransactionType? = try {
+        intent.getSerializableExtra(EXTRA_ADD_TRANSACTION_TYPE) as? TransactionType
+            ?: TransactionType.valueOf(intent.getStringExtra(EXTRA_ADD_TRANSACTION_TYPE) ?: "")
+    } catch (e: IllegalArgumentException) {
+        null
     }
 
     @Suppress("EmptyFunctionBlock")

@@ -142,33 +142,14 @@ data object ContributorsScreen : Screen
 
 data object ReleasesScreen : Screen
 
-data object DisclaimerScreen : Screen
-
-data object PollScreen : Screen
-
-data object SmsFinanceScreen : Screen {
+/** First-run setup: read bank SMS, detect accounts + balances, ask for cash. */
+data object SmsSetupScreen : Screen {
     override val isLegacy: Boolean
         get() = true
 }
 
-data object SmsAccountLinkingScreen : Screen {
-    override val isLegacy: Boolean
-        get() = true
-}
-
-data object SmsImportHistoryScreen : Screen {
-    override val isLegacy: Boolean
-        get() = true
-}
-
-data object FinancialSetupScreen : Screen {
-    override val isLegacy: Boolean
-        get() = true
-}
-
-data class SmsReviewScreen(
-    val importRecordId: java.util.UUID
-) : Screen {
+/** Asks the user for the category of SMS transactions Ivy wasn't sure about. */
+data object CategorizeScreen : Screen {
     override val isLegacy: Boolean
         get() = true
 }

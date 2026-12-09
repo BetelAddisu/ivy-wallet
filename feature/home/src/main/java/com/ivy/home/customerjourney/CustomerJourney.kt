@@ -165,7 +165,7 @@ fun CustomerJourneyCard(
 private fun PreviewCard() {
     IvyPreview {
         CustomerJourneyCard(
-            cardData = CustomerJourneyCardsProvider.adjustBalanceCard(),
+            cardData = CustomerJourneyCardsProvider.smsSetupCard(),
             onCTA = { },
             onDismiss = {}
         )

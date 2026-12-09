@@ -15,6 +15,7 @@ import com.ivy.navigation.ImportScreen
 import com.ivy.navigation.MainScreen
 import com.ivy.navigation.Navigation
 import com.ivy.navigation.OnboardingScreen
+import com.ivy.navigation.SmsSetupScreen
 import com.ivy.onboarding.OnboardingState
 import com.ivy.wallet.domain.data.IvyCurrency
 import com.ivy.wallet.domain.deprecated.logic.PreloadDataLogic
@@ -163,14 +164,19 @@ class OnboardingRouter(
         baseCurrency: IvyCurrency,
         accountsWithBalance: suspend () -> ImmutableList<AccountBalance>,
     ) {
-        routeToAccounts(
-            baseCurrency = baseCurrency,
-            accountsWithBalance = accountsWithBalance
-        )
-
         if (isLogin()) {
+            // Restored from a backup: accounts already exist.
+            routeToAccounts(
+                baseCurrency = baseCurrency,
+                accountsWithBalance = accountsWithBalance
+            )
             completeOnboarding(baseCurrency = baseCurrency)
+            return
         }
+        // Fresh user: default categories, then let SMS setup create the
+        // accounts, ask for cash and show the net worth.
+        ioThread { preloadDataLogic.preloadCategories() }
+        completeOnboarding(baseCurrency = baseCurrency, smsSetup = true)
     }
     // ------------------------------------- Step 3 -------------------------------------------------
 
@@ -224,11 +230,13 @@ class OnboardingRouter(
     }
 
     private suspend fun completeOnboarding(
-        baseCurrency: IvyCurrency?
+        baseCurrency: IvyCurrency?,
+        smsSetup: Boolean = false,
     ) {
         sharedPrefs.putBoolean(SharedPrefs.ONBOARDING_COMPLETED, true)
 
         navigateOutOfOnboarding()
+        if (smsSetup) nav.navigateTo(SmsSetupScreen)
 
         // the rest below is not UI stuff so I don't care
         ioThread {

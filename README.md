@@ -1,18 +1,26 @@
->[!IMPORTANT]
->**🚨 Notice: Project No Longer Maintained 🚨**
->
->As of **Nov 5th, 2024**, this project is no longer maintained by the original developers. No further updates, bug fixes, or support will be provided.
->
->- **Pull Requests and Issues**: We will not be reviewing or merging pull requests, nor responding to issues or discussions.
->
->- **Forking and Future Development**: In accordance with the [GPL-3.0 License](LICENSE), you are encouraged to **fork this repository** to continue development independently. You are free to modify, distribute, and release your own versions under the same license.
->
->- **Disclaimer of Liability**:
->  - **"As-Is" Basis**: This software is provided on an "as-is" basis without any warranties or conditions of any kind, either express or implied.
->  - **No Liability**: The original maintainers shall not be liable for any claims, damages, or other liabilities arising from the use, modification, or distribution of this software.
->  - **User Responsibility**: Users and developers who choose to use or fork this project assume all risks and responsibilities associated with its use and further development.
->
->For more information, please refer to the [LICENSE](LICENSE) file.
+# Ivy Wallet: Ethiopia edition (community fork)
+
+A fork of the discontinued [Ivy Wallet](https://github.com/Ivy-Apps/ivy-wallet)
+that keeps its UI and adds **automatic tracking from Ethiopian bank SMS**:
+
+- **First launch:** Ivy reads your CBE / Dashen / telebirr / M-PESA SMS, creates
+  your accounts with their current balance, asks how much cash you have and
+  shows your **net worth**.
+- **Every new bank SMS** becomes a transaction automatically, fees included.
+- **Auto-categorized** when Ivy is sure (airtime/ethio telecom packages,
+  transport, groceries, salary, …). When it isn't, it **asks you once** and
+  remembers the answer for that merchant.
+- **Backup / CSV export** from Settings: choose Google Drive in the file picker.
+- 100% offline. No accounts, no analytics, no crash reporting to third parties.
+
+How the SMS part works: [docs/sms.md](docs/sms.md).
+
+Build: `./gradlew assembleDebug` (JDK 17+, Android SDK 34) → install
+`app/build/outputs/apk/debug/app-debug.apk`.
+
+---
+
+_Original README below._
 
 [![Latest Release](https://img.shields.io/github/v/release/Ivy-Apps/ivy-wallet)](https://github.com/Ivy-Apps/ivy-wallet/releases)
 [![APK](https://github.com/Ivy-Apps/ivy-wallet/actions/workflows/apk.yml/badge.svg)](https://github.com/Ivy-Apps/ivy-wallet/actions/workflows/apk.yml)

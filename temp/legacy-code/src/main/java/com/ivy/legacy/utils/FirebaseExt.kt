@@ -1,7 +1,9 @@
 package com.ivy.legacy.utils
 
-import com.google.firebase.crashlytics.FirebaseCrashlytics
+import timber.log.Timber
 
+// Crash reporting used to go to the original (discontinued) Ivy Wallet
+// Firebase project. It was removed: errors are logged locally only.
 fun sendToCrashlytics(
     msg: String
 ) {
@@ -11,14 +13,11 @@ fun sendToCrashlytics(
 fun Exception.sendToCrashlytics(
     clarification: String? = null
 ) {
-    clarification?.let {
-        logToCrashlytics("Log: $it")
-    }
-    FirebaseCrashlytics.getInstance().recordException(this)
+    Timber.e(this, clarification)
 }
 
 fun logToCrashlytics(msg: String) {
-    FirebaseCrashlytics.getInstance().log(msg)
+    Timber.d(msg)
 }
 
 class DeveloperException(msg: String) : Exception(msg)

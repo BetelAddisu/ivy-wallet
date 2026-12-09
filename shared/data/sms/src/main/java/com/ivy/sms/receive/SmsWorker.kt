@@ -4,7 +4,10 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.ivy.sms.ingest.SmsIngestionCoordinator
+import com.ivy.data.model.getFromAccount
+import com.ivy.sms.SmsImporter
+import com.ivy.sms.SmsNotifier
+import com.ivy.sms.SmsSettings
 import com.ivy.sms.model.SmsMessage
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -12,33 +15,43 @@ import timber.log.Timber
 import java.time.Instant
 
 /**
- * One-shot WorkManager worker that runs the full SMS ingestion pipeline for a
- * single message on IO. Fully offline (no network constraint).
+ * Imports one incoming SMS. When the SMS states the new balance, the account
+ * is synced to it, so missed SMS or unknown fees never make the net worth drift.
  */
 @HiltWorker
 class SmsWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
-    private val coordinator: SmsIngestionCoordinator,
+    private val importer: SmsImporter,
+    private val settings: SmsSettings,
+    private val notifier: SmsNotifier,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val sender = inputData.getString(KEY_SENDER) ?: return Result.success()
-        val body = inputData.getString(KEY_BODY) ?: return Result.success()
-        val timestamp = inputData.getLong(KEY_TIMESTAMP, System.currentTimeMillis())
-
+        val message = SmsMessage(
+            sender = inputData.getString(KEY_SENDER).orEmpty(),
+            body = inputData.getString(KEY_BODY) ?: return Result.success(),
+            receivedAt = Instant.ofEpochMilli(inputData.getLong(KEY_TIMESTAMP, System.currentTimeMillis())),
+        )
         return try {
-            val message = SmsMessage(
-                sender = sender,
-                body = body,
-                receivedAt = Instant.ofEpochMilli(timestamp),
-            )
-            val result = coordinator.process(message)
-            Timber.d("SMS ingestion result: ${result::class.simpleName}")
+            val result = importer.import(message, settings.ignoredProviders)
+            if (result is SmsImporter.Result.Imported) {
+                val parsed = result.parsed
+                val time = result.transaction.time
+                val balance = parsed.balanceAfter
+                if (balance != null && importer.isLatest(parsed.provider, time)) {
+                    importer.setBalance(
+                        account = result.transaction.getFromAccount(),
+                        target = balance.toDouble(),
+                        time = time.plusSeconds(1),
+                        title = "Balance sync (${parsed.provider.displayName})",
+                    )
+                }
+                if (result.needsCategory) notifier.askForCategory(result)
+            }
             Result.success()
-        } catch (t: Throwable) {
-            Timber.w(t, "SMS ingestion failed (sender redacted)")
-            // Retry once on transient failure, then give up — never crash.
+        } catch (e: Exception) {
+            Timber.w(e, "SMS import failed")
             if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
         }
     }

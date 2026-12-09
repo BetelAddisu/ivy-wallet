@@ -40,7 +40,12 @@ class DashenSmsParser @Inject constructor() : FinancialSmsParser {
                 body.contains("service charge", ignoreCase = true) ||
                 body.contains("service fee", ignoreCase = true) ||
                 body.contains("DRRF", ignoreCase = true))
-        return isDashenSender || hasDashenMarker || hasDashenStructure
+        // Generic wording is shared with other providers: don't claim theirs.
+        val otherProvider = body.contains("telebirr", ignoreCase = true) ||
+            body.contains("transaction number is", ignoreCase = true) ||
+            body.contains("E-Money", ignoreCase = true) ||
+            body.contains("Banking with CBE", ignoreCase = true)
+        return isDashenSender || hasDashenMarker || (hasDashenStructure && !otherProvider)
     }
 
     override fun parse(message: SmsMessage): ParsedFinancialTransaction? {

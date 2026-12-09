@@ -18,10 +18,9 @@ fun numberBetween(min: Double, max: Double): Double {
     return Random().nextDouble() * (max - min) + min
 }
 
-fun getDefaultFIATCurrency(): Currency =
-    Currency.getInstance(Locale.getDefault()) ?: Currency.getInstance("USD")
-        ?: Currency.getInstance("usd") ?: Currency.getAvailableCurrencies().firstOrNull()
-        ?: Currency.getInstance("EUR")
+// Ethiopia edition: default to Birr. (Currency.getInstance(Locale) also throws
+// for locales without a country, e.g. plain "am", so it isn't used.)
+fun getDefaultFIATCurrency(): Currency = Currency.getInstance("ETB")
 
 fun String.toUpperCaseLocal() = this.uppercase(Locale.getDefault())
 
