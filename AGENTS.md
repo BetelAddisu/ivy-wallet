@@ -132,3 +132,9 @@ two long SMS design docs. Default currency is ETB (`getDefaultFIATCurrency`).
 - CI: `ci-actions` modules need a Java 17 toolchain; exclude if missing.
 - Validation (Dec 2026): 480 debug unit tests pass (21 modules), detekt green,
   lintDebug green, assembleDebug succeeds.
+- The simplification + SMS work was merged into `main` on 2026-12-10
+  (BetelAddisu/ivy-wallet#1). The owner tested the APK on a real phone: setup
+  balances were right. Live-SMS notes/ATM/fees await a first real transaction.
+- GitHub Actions does not run on this fork (no workflow runs, no checks):
+  run `detekt`, `testDebugUnitTest`, `lintDebug` and `assembleDebug` locally
+  (6 GB heap) before merging.
