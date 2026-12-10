@@ -15,7 +15,6 @@ dependencies {
 
     implementation(libs.androidx.work)
     implementation(libs.timber)
-    implementation(libs.datastore)
 
     testImplementation(projects.shared.data.modelTesting)
     testImplementation(libs.bundles.testing)

@@ -100,17 +100,17 @@ datastore = { module = "androidx.datastore:datastore-preferences", version = "1.
 # Hilt
 hilt = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt-work = { module = "androidx.hilt:hilt-work", version = "1.2.0" }
+hilt-android-testing = { module = "com.google.dagger:hilt-android-testing", version.ref = "hilt" }
+robolectric = { module = "org.robolectric:robolectric", version = "4.13" }
 hilt-compiler = { module = "com.google.dagger:hilt-android-compiler", version.ref = "hilt" }
+# Generates the @HiltWorker factories; without it WorkManager cannot create SmsWorker.
+hilt-androidx-compiler = { module = "androidx.hilt:hilt-compiler", version = "1.2.0" }
 hilt-gradle-plugin = { module = "com.google.dagger:hilt-android-gradle-plugin", version.ref = "hilt" }
 
 # Google
-google-services-plugin = { module = "com.google.gms:google-services", version = "4.4.2" }
 google-play-update = { module = "com.google.android.play:app-update", version = "2.1.0" }
 google-play-services = { module = "com.google.android.gms:play-services-tasks", version = "18.2.0" }
 google-play-review = { module = "com.google.android.play:review-ktx", version = "2.0.1" }
-firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics", version = "19.0.3" }
-firebase-crashlytics-gradle-plugin = { module = "com.google.firebase:firebase-crashlytics-gradle", version = "3.0.2" }
-firebase-firestore = { module = "com.google.firebase:firebase-firestore", version = "25.1.4" }
 
 # AndroidX
 androidx-security = { module = "androidx.security:security-crypto", version = "1.0.0" }
@@ -214,9 +214,6 @@ google = [
     "google-play-update",
     "google-play-services",
     "google-play-review"
-]
-firebase = [
-    "firebase-crashlytics"
 ]
 hilt = [
     "hilt",

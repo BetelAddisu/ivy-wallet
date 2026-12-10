@@ -5,9 +5,11 @@ import java.math.RoundingMode
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
 import java.util.Locale
 
 /**
@@ -155,17 +157,12 @@ internal object SmsParseUtils {
      * @param zone time zone to interpret the local wall-clock time in
      * (Ethiopia/Addis_Ababa by default).
      */
-    fun extractDateTime(text: String, zone: ZoneId = ZoneId.of("Africa/Addis_Ababa")): Instant? {
-        val patterns = listOf(
-            "yyyy-MM-dd HH:mm:ss",
-            "dd/MM/yyyy HH:mm:ss",
-            "d/M/yyyy HH:mm:ss",
-            "dd/MM/yyyy 'at' hh:mm:ss a",
-            "d/M/yyyy 'at' hh:mm:ss a",
-            "d/M/yy",
-            "dd/MM/yy"
-        )
+    private fun caseInsensitive(pattern: String): DateTimeFormatter = DateTimeFormatterBuilder()
+        .parseCaseInsensitive()
+        .appendPattern(pattern)
+        .toFormatter(Locale.US)
 
+    fun extractDateTime(text: String, zone: ZoneId = ZoneId.of("Africa/Addis_Ababa")): Instant? {
         // Try full date-time patterns first
         val dateTimeRegexes = listOf(
             Regex("(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})"),
@@ -175,16 +172,16 @@ internal object SmsParseUtils {
         )
 
         for ((regex, pattern) in dateTimeRegexes.zip(
-            listOf("yyyy-MM-dd HH:mm:ss", "dd/MM/yyyy HH:mm:ss", "dd/MM/yyyy 'at' hh:mm:ss a", null)
+            listOf("yyyy-MM-dd H:mm:ss", "d/M/yyyy H:mm:ss", "d/M/yyyy 'at' h:mm:ss a", null)
         )) {
             val m = regex.find(text)
             if (m != null) {
                 val dateStr = m.groupValues[1]
                 val timeStr = if (m.groupValues.size > 2) m.groupValues[2] else null
                 if (pattern != null) {
+                    // Keep the time of day: same-day SMS must stay in order.
                     runCatching {
-                        LocalDate.parse(dateStr, DateTimeFormatter.ofPattern(pattern, Locale.US))
-                            .atTime(LocalTime.MIDNIGHT)
+                        LocalDateTime.parse(dateStr, caseInsensitive(pattern))
                     }
                 } else {
                     // dd/MM/yy + h:mm a
@@ -227,6 +224,41 @@ internal object SmsParseUtils {
      * Rounds a [BigDecimal] to 2 decimal places for storage/comparison.
      */
     fun round2(value: BigDecimal): BigDecimal = value.setScale(2, RoundingMode.HALF_UP)
+
+    /** A debit whose stated amount already contains its fees. */
+    data class IncludedFees(
+        val principal: BigDecimal,
+        val serviceCharge: BigDecimal,
+        val disasterRecovery: BigDecimal?,
+        val vat: BigDecimal?,
+        val total: BigDecimal,
+    )
+
+    /**
+     * "debited with ETB 4016.8 including Service charge ETB14.00ETB0.70 and VAT(15%) ETB2.10"
+     * (CBE ATM; Dashen assumed to match). The first number after "Service charge" is
+     * the charge, a second one the 5% disaster-recovery fee on it (14.00 × 5% = 0.70),
+     * then the VAT. Null when [stated] doesn't say "including Service charge" or the
+     * fees don't fit inside it.
+     */
+    fun extractIncludedFees(body: String, stated: BigDecimal): IncludedFees? {
+        val start = Regex("including\\s*Service (?:charge|fee)s?", RegexOption.IGNORE_CASE).find(body)
+            ?: return null
+        val rest = body.substring(start.range.last + 1)
+        val vatMatch = Regex("VAT\\s*\\(?\\s*15\\s*%\\s*\\)?", RegexOption.IGNORE_CASE).find(rest)
+        val chargeText = rest.substring(0, vatMatch?.range?.first ?: minOf(rest.length, MAX_FEE_TEXT))
+        val charges = FEE_NUMBER.findAll(chargeText).mapNotNull { extractAmount(it.value) }.toList()
+        val vat = vatMatch?.let { FEE_NUMBER.find(rest.substring(it.range.last + 1))?.value }
+            ?.let { extractAmount(it) }
+        val drrf = charges.getOrNull(1)
+        val fees = listOfNotNull(charges.firstOrNull(), drrf, vat).fold(BigDecimal.ZERO, BigDecimal::add)
+        return charges.firstOrNull()
+            ?.takeIf { fees.signum() > 0 && fees < stated }
+            ?.let { service -> IncludedFees(round2(stated - fees), service, drrf, vat, round2(stated)) }
+    }
+
+    private val FEE_NUMBER = Regex("[0-9][0-9,]*(?:\\.[0-9]+)?")
+    private const val MAX_FEE_TEXT = 60
 
     /** Ethiopian Birr currency code. */
     val etbCurrency: String = ETB

@@ -21,7 +21,9 @@ import javax.inject.Inject
  *  - account-to-account transfer ("You have successfully transferred ETB X from account ... to account ... (Name). Service charge ... VAT ... Disaster Recovery ...")
  *  - payroll / credit ("your Account ... has been credited by NAME with ETB X")
  *  - generic debit ("A debit transaction of ETB X has occurred on your account ...")
- *  - debit variant ("your Account ... has been debited with ETB X")
+ *  - debit variant ("your Account ... has been debited with ETB X"), also with the
+ *    fees inside the amount ("... with ETB 4016.8 including Service charge ETB14.00ETB0.70
+ *    and VAT(15%) ETB2.10"), as sent for ATM and branch withdrawals
  *
  * Account masking variations (1**1964, 1****1964) are handled generically —
  * a fixed number of asterisks is never assumed.
@@ -160,6 +162,7 @@ class CbeSmsParser @Inject constructor() : FinancialSmsParser {
     }
 
     // "your Account 1****1964 has been debited with ETB 599.99"
+    // "your Account 1****1964 has been debited with ETB 5011.50 including Service charge 10.00 and VAT(15%) 1.50"
     private fun parseDebitVariant(body: String, hash: String): ParsedFinancialTransaction? {
         val regex = Regex(
             "Account\\s*([0-9*]+)\\s*has been debited with\\s*ETB\\s*([0-9,.]+)",
@@ -167,13 +170,18 @@ class CbeSmsParser @Inject constructor() : FinancialSmsParser {
         )
         val m = regex.find(body) ?: return null
         val account = m.groupValues[1]
-        val amount = extractAmount(m.groupValues[2]) ?: return null
-        val balance = extractBalance(body)
+        val stated = extractAmount(m.groupValues[2]) ?: return null
+        // "... with ETB 4016.8 including Service charge ...": the fees are inside the amount.
+        val included = SmsParseUtils.extractIncludedFees(body, stated)
         return parsed(
             type = FinancialTransactionType.UNKNOWN_DEBIT,
-            amount = amount,
+            amount = included?.principal ?: stated,
             sourceAccountIdentifier = account,
-            balanceAfter = balance,
+            fee = included?.serviceCharge,
+            vat = included?.vat,
+            disasterRecoveryFee = included?.disasterRecovery,
+            totalAmount = included?.total,
+            balanceAfter = extractBalance(body),
             hash = hash,
             confidence = ParseConfidence.MEDIUM
         )

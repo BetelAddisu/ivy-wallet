@@ -17,7 +17,7 @@ import java.time.Instant
  *
  * Account/phone identifiers are kept masked exactly as they appear in the SMS
  * (e.g. "1**1964", "2519****7979"); only a normalized 4-digit suffix is ever
- * persisted (see [com.ivy.sms.ingest.AccountMatcher]).
+ * persisted (see [com.ivy.sms.SmsImporter]).
  */
 data class ParsedFinancialTransaction(
     val provider: FinancialProvider,

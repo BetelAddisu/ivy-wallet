@@ -10,7 +10,7 @@ import java.util.UUID
 /**
  * Provenance + deduplication record for a transaction imported from SMS.
  *
- * The [dedupKey] is the idempotency key (see DeduplicationService). The
+ * The [dedupKey] is the idempotency key (see com.ivy.sms.SmsImporter). The
  * [importedTransactionId] points at the resulting Ivy transaction; null while
  * a transaction is pending classification.
  *

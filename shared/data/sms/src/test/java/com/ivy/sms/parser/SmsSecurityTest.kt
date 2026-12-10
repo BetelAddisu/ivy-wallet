@@ -171,7 +171,7 @@ class SmsSecurityTest {
 }
 
 /**
- * Test-only mirror of [com.ivy.sms.ingest.SmsIngestionCoordinator.MAX_AMOUNT_ETB]
+ * Test-only mirror of the max amount in [com.ivy.sms.SmsImporter]
  * so the parser-layer test can assert an absurd amount exceeds the cap without
  * depending on the full ingestion DI graph.
  */

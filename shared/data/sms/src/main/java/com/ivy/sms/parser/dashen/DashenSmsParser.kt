@@ -40,7 +40,12 @@ class DashenSmsParser @Inject constructor() : FinancialSmsParser {
                 body.contains("service charge", ignoreCase = true) ||
                 body.contains("service fee", ignoreCase = true) ||
                 body.contains("DRRF", ignoreCase = true))
-        return isDashenSender || hasDashenMarker || hasDashenStructure
+        // Generic wording is shared with other providers: don't claim theirs.
+        val otherProvider = body.contains("telebirr", ignoreCase = true) ||
+            body.contains("transaction number is", ignoreCase = true) ||
+            body.contains("E-Money", ignoreCase = true) ||
+            body.contains("Banking with CBE", ignoreCase = true)
+        return isDashenSender || hasDashenMarker || (hasDashenStructure && !otherProvider)
     }
 
     override fun parse(message: SmsMessage): ParsedFinancialTransaction? {
@@ -120,18 +125,23 @@ class DashenSmsParser @Inject constructor() : FinancialSmsParser {
         val m = regex.find(body) ?: return null
         val account = m.groupValues[1]
         val amount = extractAmount(m.groupValues[2]) ?: return null
-        val fees = extractFees(body)
         val balance = extractBalance(body)
         val time = extractDateTime(body)
+        // Assumed to match CBE's "... with ETB 4016.8 including Service charge ... VAT(15%) ...":
+        // there the fees are inside the stated amount.
+        val included = SmsParseUtils.extractIncludedFees(body, amount)
+        val fees = included?.let { DashenFees(it.serviceCharge, it.vat, it.disasterRecovery, it.total) }
+            ?: extractFees(body)
+        val principal = included?.principal ?: amount
         return parsed(
             type = FinancialTransactionType.UNKNOWN_DEBIT,
-            amount = amount,
+            amount = principal,
             sourceAccountIdentifier = account,
             fee = fees.serviceCharge,
             vat = fees.vat,
             disasterRecoveryFee = fees.drrf,
             totalAmount = fees.total ?: round2(
-                amount + (fees.serviceCharge ?: BigDecimal.ZERO) +
+                principal + (fees.serviceCharge ?: BigDecimal.ZERO) +
                     (fees.vat ?: BigDecimal.ZERO) + (fees.drrf ?: BigDecimal.ZERO)
             ),
             balanceAfter = balance,

@@ -35,6 +35,18 @@ object SmsFixtures {
         const val GENERIC_DEBIT_VARIANT =
             "Dear Miss Betel your Account 1****1964 has been debited with ETB 599.99. " +
                 "Your Current Balance is ETB 4046.65. Thank you for Banking with CBE!."
+
+        /** Real ATM withdrawal of ETB 4,000 (name/account changed): fees are inside the amount. */
+        const val ATM_WITHDRAWAL =
+            "Dear Miss Abebech your Account 1****0000 has been debited with ETB 4016.8 including " +
+                "Service charge ETB14.00ETB0.70 and VAT(15%) ETB2.10. Your Current Balance is " +
+                "ETB 21855.07. Thank you for Banking with CBE!. For feedback https://shorturl.at/auUX0"
+
+        /** Real branch (teller) withdrawal of ETB 5,000 (name/account changed). */
+        const val BRANCH_WITHDRAWAL =
+            "Dear Miss Abebech your Account 1****0000 has been debited with ETB 5011.50 including " +
+                "Service charge 10.00 and VAT(15%) 1.50. Your Current Balance is ETB 11851.61. " +
+                "Thank you for Banking with CBE!. For feedback https://shorturl.at/auUX0"
     }
 
     object Telebirr {
@@ -99,6 +111,15 @@ object SmsFixtures {
                 "2026-07-15 at 05:19:40 with transaction reference 387LTWS2619600Wl. " +
                 "The service charge is ETB 5, VAT (15%) ETB 0.75 and DRRF (5%) ETB 0.25. " +
                 "Your current balance is ETB 50.87."
+
+        /**
+         * NOT a real SMS yet: the owner expects Dashen withdrawals to follow CBE's
+         * "including Service charge" format. Replace with a real one when available.
+         */
+        const val ASSUMED_ATM_WITHDRAWAL =
+            "Dear Customer, your account 5387****011 has been debited with ETB 2016.8 including " +
+                "Service charge ETB14.00ETB0.70 and VAT(15%) ETB2.10. Your current balance is ETB 3,120.45. " +
+                "Thank you for banking with Dashen Bank."
 
         const val GENERIC_DEBIT =
             "Dear Customer, your account 5387****011 has been debited with ETB 4,000.00 " +

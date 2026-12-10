@@ -1,5 +1,7 @@
 # Security Audit — Ethiopian SMS Finance Integration
 
+> **Note (Dec 2026):** the SMS pipeline was rewritten into a single `SmsImporter` (see `docs/sms.md`). Class names below (`SmsIngestionCoordinator`, `DeduplicationService`, `IvyTransactionWriter`, …) refer to the previous design; the fixes still apply: the amount guard lives in `SmsImporter.parse()`, dedup in `SmsImporter.import()`. Firebase Crashlytics was also removed (crash data used to go to the original Ivy Wallet project).
+
 Scope: the SMS ingestion feature in `shared/data/sms`, `feature/sms-finance`,
 and the supporting Room entities in `shared/data/core`. This audit was performed
 against commit `f52e5a9` (financial-setup wizard + balance observations) and

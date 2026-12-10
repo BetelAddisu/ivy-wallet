@@ -9,7 +9,6 @@ import com.ivy.balance.BalanceScreen
 import com.ivy.budgets.BudgetScreen
 import com.ivy.categories.CategoriesScreen
 import com.ivy.contributors.ContributorsScreenImpl
-import com.ivy.disclaimer.DisclaimerScreenImpl
 import com.ivy.exchangerates.ExchangeRatesScreen
 import com.ivy.features.FeaturesScreenImpl
 import com.ivy.importdata.csv.CSVScreen
@@ -23,7 +22,6 @@ import com.ivy.navigation.BudgetScreen
 import com.ivy.navigation.CSVScreen
 import com.ivy.navigation.CategoriesScreen
 import com.ivy.navigation.ContributorsScreen
-import com.ivy.navigation.DisclaimerScreen
 import com.ivy.navigation.EditPlannedScreen
 import com.ivy.navigation.EditTransactionScreen
 import com.ivy.navigation.ExchangeRatesScreen
@@ -35,31 +33,26 @@ import com.ivy.navigation.MainScreen
 import com.ivy.navigation.OnboardingScreen
 import com.ivy.navigation.PieChartStatisticScreen
 import com.ivy.navigation.PlannedPaymentsScreen
-import com.ivy.navigation.PollScreen
 import com.ivy.navigation.ReleasesScreen
 import com.ivy.navigation.ReportScreen
 import com.ivy.navigation.Screen
 import com.ivy.navigation.SearchScreen
 import com.ivy.navigation.SettingsScreen
-import com.ivy.navigation.SmsAccountLinkingScreen
-import com.ivy.navigation.SmsFinanceScreen
-import com.ivy.navigation.SmsImportHistoryScreen
-import com.ivy.navigation.SmsReviewScreen
-import com.ivy.navigation.FinancialSetupScreen
+import com.ivy.navigation.SmsSetupScreen
+import com.ivy.navigation.CategorizeScreen
+import com.ivy.navigation.SmsFeesScreen
 import com.ivy.navigation.TransactionsScreen
 import com.ivy.onboarding.OnboardingScreen
 import com.ivy.piechart.PieChartStatisticScreen
 import com.ivy.planned.edit.EditPlannedScreen
 import com.ivy.planned.list.PlannedPaymentsScreen
-import com.ivy.poll.impl.ui.PollScreen
 import com.ivy.releases.ReleasesScreenImpl
 import com.ivy.reports.ReportScreen
 import com.ivy.search.SearchScreen
 import com.ivy.settings.SettingsScreen
-import com.ivy.sms.finance.SmsAccountLinkingScreen
-import com.ivy.sms.finance.SmsFinanceScreen
-import com.ivy.sms.finance.SmsImportHistoryScreen
-import com.ivy.sms.finance.FinancialSetupScreen
+import com.ivy.sms.finance.CategorizeScreen
+import com.ivy.sms.finance.SmsFeesScreen
+import com.ivy.sms.finance.SmsSetupScreen
 import com.ivy.transaction.EditTransactionScreen
 import com.ivy.transactions.TransactionsScreen
 
@@ -95,12 +88,8 @@ fun BoxWithConstraintsScope.IvyNavGraph(screen: Screen?) {
         AttributionsScreen -> AttributionsScreenImpl()
         ContributorsScreen -> ContributorsScreenImpl()
         ReleasesScreen -> ReleasesScreenImpl()
-        DisclaimerScreen -> DisclaimerScreenImpl()
-        PollScreen -> PollScreen()
-        is SmsFinanceScreen -> SmsFinanceScreen()
-        is SmsAccountLinkingScreen -> SmsAccountLinkingScreen()
-        is SmsImportHistoryScreen -> SmsImportHistoryScreen()
-        is SmsReviewScreen -> SmsImportHistoryScreen()
-        is FinancialSetupScreen -> FinancialSetupScreen()
+        SmsSetupScreen -> SmsSetupScreen()
+        CategorizeScreen -> CategorizeScreen()
+        SmsFeesScreen -> SmsFeesScreen()
     }
 }

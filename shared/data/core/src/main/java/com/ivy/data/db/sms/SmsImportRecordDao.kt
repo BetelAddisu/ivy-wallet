@@ -45,4 +45,10 @@ interface SmsImportRecordDao {
 
     @Query("SELECT COUNT(*) FROM sms_import_records")
     suspend fun count(): Long
+
+    @Query("SELECT COUNT(*) FROM sms_import_records WHERE status = :status")
+    suspend fun countByStatus(status: String): Long
+
+    @Query("SELECT * FROM sms_import_records WHERE provider = :provider ORDER BY smsReceivedAt DESC LIMIT 1")
+    suspend fun findLatestByProvider(provider: String): SmsImportRecordEntity?
 }
