@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,7 +69,7 @@ fun CategorizeContent(
     pending: ImmutableList<SmsImporter.Pending>,
     categories: ImmutableList<Category>,
     onBack: () -> Unit,
-    onPick: (SmsImporter.Pending, Category, String) -> Unit,
+    onPick: (SmsImporter.Pending, Category, Answer) -> Unit,
     onCash: (SmsImporter.Pending) -> Unit,
     onSkip: (SmsImporter.Pending) -> Unit,
     modifier: Modifier = Modifier,
@@ -89,8 +90,8 @@ fun CategorizeContent(
                 item {
                     Text(
                         modifier = Modifier.padding(horizontal = 24.dp),
-                        text = "Pick a category once. Ivy remembers it for that merchant or person. " +
-                            "Add a note if you like; it shows under the transaction.",
+                        text = "A category applies to that one transaction. Tick \"Always use this\" and " +
+                            "Ivy remembers it for that shop or person. Skip leaves it without a category.",
                         style = UI.typo.c.style(color = UI.colors.gray),
                     )
                 }
@@ -98,7 +99,7 @@ fun CategorizeContent(
                     PendingCard(
                         item = item,
                         categories = categories,
-                        onPick = { category, note -> onPick(item, category, note) },
+                        onPick = { category, answer -> onPick(item, category, answer) },
                         onCash = { onCash(item) },
                         onSkip = { onSkip(item) },
                     )
@@ -114,12 +115,14 @@ fun CategorizeContent(
 private fun PendingCard(
     item: SmsImporter.Pending,
     categories: ImmutableList<Category>,
-    onPick: (Category, String) -> Unit,
+    onPick: (Category, Answer) -> Unit,
     onCash: () -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var note by rememberSaveable(item.recordId) { mutableStateOf(item.note.orEmpty()) }
+    // Shops: remember by default. People get money for many things, so only if asked.
+    var remember by rememberSaveable(item.recordId) { mutableStateOf(!item.isPerson) }
     Column(
         modifier
             .fillMaxWidth()
@@ -152,15 +155,42 @@ private fun PendingCard(
             singleLine = true,
             textStyle = UI.typo.b2.style(),
         )
+        if (item.who != null) {
+            RememberRow(item, checked = remember, onToggle = { remember = !remember })
+        }
         Spacer(Modifier.height(12.dp))
         FlowRow {
             categories.forEach { category ->
-                Chip(category.name.value, Color(category.color.value), onClick = { onPick(category, note) })
+                Chip(
+                    category.name.value,
+                    Color(category.color.value),
+                    onClick = { onPick(category, Answer(note, remember = remember && item.who != null)) },
+                )
             }
             // Took cash out (ATM, branch): money moves to the Cash account, not spent.
             if (!item.isIncome) Chip("Cash withdrawal", Green, onClick = onCash)
             Chip("Skip", UI.colors.gray, onClick = onSkip)
         }
+    }
+}
+
+@Composable
+private fun RememberRow(
+    item: SmsImporter.Pending,
+    checked: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+            .clickable(onClick = onToggle),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = { onToggle() })
+        val more = if (item.similar > 0) " (and the ${item.similar} more waiting)" else ""
+        Text("Always use this for ${item.who}$more", style = UI.typo.c.style(color = UI.colors.gray))
     }
 }
 
@@ -179,6 +209,9 @@ private fun Chip(text: String, color: Color, onClick: () -> Unit, modifier: Modi
         Text(text, style = UI.typo.c.style(fontWeight = FontWeight.SemiBold))
     }
 }
+
+/** What the user typed and ticked along with the category. */
+data class Answer(val note: String, val remember: Boolean)
 
 private val DateFormat = DateTimeFormatter.ofPattern("d MMM, HH:mm")
 private const val MaxNote = 120

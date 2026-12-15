@@ -135,16 +135,18 @@ class TelebirrSmsParser @Inject constructor() : FinancialSmsParser {
         )
     }
 
-    // "You have paid ETB 3,331.00 for goods purchased from 514965 - KLIK INVESTMENT PLC"
+    // "You have paid ETB 3,331.00 for goods purchased from 514965 - KLIK INVESTMENT PLC on …"
+    // "You have paid ETB 1,399.98 for Service Fee from 515600 - HAILE AND ALEM … CINEMA BOLE on …"
+    // Whatever the merchant calls it ("goods purchased", "Service Fee", …), "from <id> - <name>" is the shop.
     private fun parseMerchantPurchase(body: String, hash: String): ParsedFinancialTransaction? {
         val regex = Regex(
-            "paid\\s*ETB\\s*([0-9,.]+)\\s*for goods purchased from\\s*(\\d+)\\s*-\\s*(.+?)\\s+on\\s+\\d",
-            RegexOption.IGNORE_CASE
+            "paid\\s*ETB\\s*([0-9,.]+)\\s*for\\s+(?!package\\b).{1,60}?\\s+from\\s*(\\d+)\\s*-\\s*(.+?)\\s+on\\s+\\d",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
         )
         val m = regex.find(body) ?: return null
         val amount = extractAmount(m.groupValues[1]) ?: return null
         val merchantId = m.groupValues[2]
-        val merchantName = m.groupValues[3].trim()
+        val merchantName = m.groupValues[3].replace(Regex("\\s+"), " ").trim()
         val ref = extractReference(body)
         val time = extractDateTime(body)
         val balance = extractBalance(body)

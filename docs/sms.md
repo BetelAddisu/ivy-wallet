@@ -80,6 +80,19 @@ save.
   keeping the fee). If the transaction still needs a category and the note
   names one ("lunch", "taxi"), it is categorized from it, without teaching
   the merchant rule (one person gets paid for many things).
+- **Titles** (`SmsTitles`): the account tag already names the bank, so the
+  title says what or who: `Alem Cinema Bole` (company names lose `PLC`,
+  `S.C.`, `Share Company`; when a brand follows `PLC` it is used:
+  `HAILE AND ALEM INTERNATIONAL PLC ALEM CINEMA BOLE` → `Alem Cinema Bole`),
+  `To Etenesh Asefa` / `From CBE` (ALL CAPS and all-lower names are
+  title-cased, mixed case kept), `Abebe Kebede (Dashen)` for M-PESA's
+  "bank - person", `Airtime top-up`, the package name, `Data bundle`,
+  `Cash withdrawal`, and `Payment` / `Money received` for a bare
+  debit/credit. Learned rules still key on the raw name.
+- **telebirr merchant payments**: any "paid ETB X for <whatever> from <id> -
+  <merchant> on <date>" ("goods purchased", "Service Fee", …), not only
+  "goods purchased" (a cinema payment worded "for Service Fee" used to be
+  missed).
 - The time printed in the SMS is used (Addis Ababa time, with the time of
   day), unless it is missing or later than the SMS arrived.
 - `SmsWorker` is a `@HiltWorker`: it needs `androidx.hilt:hilt-compiler`
@@ -94,13 +107,16 @@ save.
    `merchant_category_rules`) wins.
 2. Keywords (English + Amharic): airtime / ethio telecom / packages →
    *Airtime & Data*, ride/fuel → *Transport*, supermarket → *Groceries*,
-   pharmacy → *Health*, payroll → *Salary*, ….
+   pharmacy → *Health*, cinema/movie/Netflix → *Entertainment* (Ivy's
+   default category name), payroll → *Salary*, ….
 3. Not sure (unknown merchant, transfer to a person, bare "account debited")
    → saved without category, user is asked: a notification
    ("What was ETB 250?"), a home card and the **What was this?** screen.
-   One tap categorizes it and every other pending transaction from the same
-   merchant, and remembers it for the future. Each card has an optional note
-   field.
+   A tap on a category answers **that transaction only**. Under the note
+   field, **Always use this for <who>** (ticked by default for shops, not for
+   people, who get money for many things) also teaches the rule and applies
+   it to the other waiting transactions from them ("and the 2 more waiting").
+   **Skip** leaves just that one without a category.
 
 ## Code map
 

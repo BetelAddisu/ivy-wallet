@@ -85,12 +85,42 @@ class CategorizerTest {
 
     @Test
     fun `titles are readable`() {
-        SmsImporter.titleOf(parse(SmsFixtures.Telebirr.TRANSFER, "127")) shouldBe "To etenesh asefa"
-        SmsImporter.titleOf(parse(SmsFixtures.Telebirr.MERCHANT_PURCHASE, "127")) shouldBe "KLIK INVESTMENT PLC"
+        title(SmsFixtures.Telebirr.TRANSFER, "127") shouldBe "To Etenesh Asefa"
+        title(SmsFixtures.Telebirr.MERCHANT_PURCHASE, "127") shouldBe "Klik Investment"
+        title(SmsFixtures.Telebirr.MERCHANT_SERVICE_FEE, "127") shouldBe "Alem Cinema Bole"
+        title(SmsFixtures.Telebirr.AIRTIME_RECHARGE, "127") shouldBe "Airtime top-up"
+        title(SmsFixtures.Telebirr.PACKAGE_PURCHASE, "127") shouldBe "Daily Internet Package 120 MB"
+        title(SmsFixtures.Telebirr.INCOMING_BANK_TRANSFER, "127") shouldBe "From CBE"
+        title(SmsFixtures.Cbe.INCOMING_TRANSFER, "CBE") shouldBe "From Etenesh Assefa Adinew"
+        title(SmsFixtures.Cbe.GENERIC_DEBIT_VARIANT, "CBE") shouldBe "Payment"
+        title(SmsFixtures.Cbe.ATM_WITHDRAWAL, "CBE") shouldBe "Cash withdrawal"
+        title(SmsFixtures.Mpesa.AIRTIME, "M-PESA") shouldBe "Airtime top-up"
+        title(SmsFixtures.Mpesa.BUNDLE_PURCHASE, "M-PESA") shouldBe "Data bundle"
+        title(SmsFixtures.Dashen.INCOMING_FROM_CBE, "DashenBank") shouldBe "From CBE"
+    }
+
+    @Test
+    fun `names are cleaned up but mixed case is kept`() {
+        SmsTitles.name("HAILE AND ALEM INTERNATIONAL PLC ALEM CINEMA BOLE") shouldBe "Alem Cinema Bole"
+        SmsTitles.name("ABEBE GENERAL TRADING P.L.C.") shouldBe "Abebe General Trading"
+        SmsTitles.name("Commercial Bank Of Ethiopia - Abebe Kebede") shouldBe "Abebe Kebede (CBE)"
+        SmsTitles.name("DASHEN BANK SHARE COMPANY - ABEBE KEBEDE") shouldBe "Abebe Kebede (Dashen)"
+        SmsTitles.name("Other Bank (CBE)") shouldBe "CBE"
+        SmsTitles.name("MINISTRY OF HEALTH") shouldBe "Ministry of Health"
+        SmsTitles.name("iPhone Store") shouldBe "iPhone Store"
+        SmsTitles.name("  abebe   kebede ") shouldBe "Abebe Kebede"
+    }
+
+    @Test
+    fun `cinema is Entertainment`() {
+        Categorizer.guess(parse(SmsFixtures.Telebirr.MERCHANT_SERVICE_FEE, "127")) shouldBe SmsCategory.ENTERTAINMENT
     }
 
     @Test
     fun `telebirr transfer from short code 127 is telebirr, not Dashen`() {
         parse(SmsFixtures.Telebirr.TRANSFER, "127").provider shouldBe com.ivy.sms.model.FinancialProvider.TELEBIRR
     }
+
+    private fun title(body: String, sender: String): String =
+        SmsImporter.titleOf(requireNotNull(SmsImporter.validate(parse(body, sender), body)))
 }

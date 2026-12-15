@@ -68,6 +68,18 @@ two long SMS design docs. Default currency is ETB (`getDefaultFIATCurrency`).
 - `SmsNotifier.notifyImported` posts one notification per imported SMS
   (id from the record id); channels `SMS_CATEGORY` (asks) and
   `SMS_IMPORTED` (quiet) in legacy `IvyNotificationChannel`.
+- Titles: `SmsTitles` (`SmsImporter.titleOf` delegates): cleaned company
+  names (brand after `PLC`), title case for ALL CAPS/lower names, "To/From X",
+  `Airtime top-up`, `Payment` / `Money received` for bare debits/credits.
+  Tests assert these titles (E2E: "To Etenesh Asefa", "Shoa Supermarket").
+- "What was this?": a category applies to ONE transaction;
+  `categorize(..., remember = true)` (the "Always use this for X" checkbox,
+  default on for shops, off for people) learns the rule and applies it to
+  the other waiting ones. `Pending.who/isPerson/similar`; persons are marked
+  by `sms_import_records.counterpartyName` (= the normalized key).
+- telebirr merchant regex accepts any "for <purpose> from <id> - <name>"
+  (real "for Service Fee" cinema SMS: `Telebirr.MERCHANT_SERVICE_FEE`).
+  `SmsCategory.ENTERTAINMENT` (cinema, movie, …).
 - One Ivy account per provider (`account_external_identifiers`, suffix `*`).
   Dedup key `provider:reference|hash` in `sms_import_records`; status
   `IMPORTED` / `NEEDS_CATEGORY`. Learned answers in `merchant_category_rules`

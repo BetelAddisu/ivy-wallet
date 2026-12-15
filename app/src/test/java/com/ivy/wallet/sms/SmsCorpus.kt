@@ -202,12 +202,16 @@ class SmsCorpusGenerator(private val now: Instant, seed: Int = 42) {
     // endregion
 
     // region telebirr (sender "127", Addis Ababa time in the SMS)
+    private data class Merchant(val till: String, val name: String, val category: String?, val purpose: String)
+
     private val merchants = listOf(
-        Triple("514965", "KLIK INVESTMENT PLC", null),
-        Triple("220311", "SHOA SUPERMARKET", "Groceries"),
-        Triple("118822", "KALDI COFFEE", "Food & Drinks"),
-        Triple("330045", "GISHEN PHARMACY", "Health"),
-        Triple("442210", "FERES RIDE", "Transport"),
+        Merchant("514965", "KLIK INVESTMENT PLC", null, "goods purchased"),
+        Merchant("220311", "SHOA SUPERMARKET", "Groceries", "goods purchased"),
+        Merchant("118822", "KALDI COFFEE", "Food & Drinks", "goods purchased"),
+        Merchant("330045", "GISHEN PHARMACY", "Health", "goods purchased"),
+        Merchant("442210", "FERES RIDE", "Transport", "goods purchased"),
+        // Real wording seen on a cinema payment.
+        Merchant("515600", "HAILE AND ALEM INTERNATIONAL PLC ALEM CINEMA BOLE", "Entertainment", "Service Fee"),
     )
 
     private fun telebirr(t: Instant) {
@@ -231,7 +235,7 @@ class SmsCorpusGenerator(private val now: Instant, seed: Int = 42) {
                 )
             }
             2 -> {
-                val (id, name, category) = merchants.random(random)
+                val m = merchants.random(random)
                 val a = amount(20, minOf(1500, balances.getValue(p).toInt() - 1))
                 val bal = debit(p, a)
                 add(
@@ -240,9 +244,9 @@ class SmsCorpusGenerator(private val now: Instant, seed: Int = 42) {
                     p,
                     a.negate(),
                     bal,
-                    category,
-                    "Dear Betel\nYou have paid ETB ${comma(a)} for goods purchased from $id - " +
-                        "$name on ${addis(t)}. Your transaction number is " +
+                    m.category,
+                    "Dear Betel\nYou have paid ETB ${comma(a)} for ${m.purpose} from ${m.till} - " +
+                        "${m.name} on ${addis(t)}. Your transaction number is " +
                         "${ref("DG")}. Your current balance is ETB ${comma(bal)}."
                 )
             }

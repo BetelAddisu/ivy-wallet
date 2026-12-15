@@ -22,6 +22,7 @@ enum class SmsCategory(
     HEALTH("Health", "health", 0xFF8F75FF),
     EDUCATION("Education", "education", 0xFF4F68F5),
     SALARY("Salary", "work", 0xFF12B880),
+    ENTERTAINMENT("Entertainment", "game", 0xFFF29F30),
 }
 
 /**
@@ -48,6 +49,9 @@ object Categorizer {
         SmsCategory.FOOD to listOf(
             "restaurant", "cafe", "café", "coffee", "kaldi", "pizza", "burger",
             "bakery", "juice", "deliver addis", "beu delivery", "lunch", "dinner", "breakfast",
+        ),
+        SmsCategory.ENTERTAINMENT to listOf(
+            "cinema", "cinemas", "movie", "movies", "theatre", "theater", "netflix", "showmax", "concert",
         ),
         SmsCategory.GROCERIES to listOf(
             "supermarket", "super market", "minimarket", "mini market", "grocery",
