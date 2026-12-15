@@ -103,6 +103,12 @@ class SmsImporter @Inject constructor(
         val time: Instant,
         val provider: String,
         val note: String?,
+        /** Who it was ("Shoa Supermarket", "Etenesh Asefa"), if Ivy can remember answers for them. */
+        val who: String?,
+        /** A person (transfer) rather than a shop: one person gets money for many things. */
+        val isPerson: Boolean,
+        /** Other transactions from [who] that are waiting too. */
+        val similar: Int,
     )
 
     /** Bank fees and taxes of one month, already included in the transactions' amounts. */
@@ -258,38 +264,53 @@ class SmsImporter @Inject constructor(
             ?.let { CategoryId(it.categoryId) }
             ?.takeIf { categoryRepository.findById(it) != null }
 
-    suspend fun pending(): List<Pending> = recordDao.findAllByStatus(STATUS_NEEDS_CATEGORY).mapNotNull { r ->
-        val trnId = r.importedTransactionId ?: return@mapNotNull null
-        val trn = transactionRepository.findById(TransactionId(trnId))
-        if (trn == null || trn.category != null) {
-            // Deleted, or categorized manually in the edit screen.
-            writeRecordDao.updateStatus(r.id, STATUS_IMPORTED)
-            return@mapNotNull null
+    suspend fun pending(): List<Pending> {
+        val records = recordDao.findAllByStatus(STATUS_NEEDS_CATEGORY)
+        val waiting = records.mapNotNull { it.merchantName }.groupingBy { it }.eachCount()
+        return records.mapNotNull { r ->
+            val trnId = r.importedTransactionId ?: return@mapNotNull null
+            val trn = transactionRepository.findById(TransactionId(trnId))
+            if (trn == null || trn.category != null) {
+                // Deleted, or categorized manually in the edit screen.
+                writeRecordDao.updateStatus(r.id, STATUS_IMPORTED)
+                return@mapNotNull null
+            }
+            val title = trn.title?.value ?: r.provider
+            val transfer = PersonPrefix.find(title)
+            Pending(
+                recordId = r.id,
+                transactionId = trnId,
+                title = title,
+                amount = r.totalAmount ?: r.amount,
+                currency = r.currency,
+                isIncome = trn is Income,
+                time = trn.time,
+                provider = FinancialProvider.entries.firstOrNull { it.name == r.provider }?.displayName ?: r.provider,
+                note = trn.description?.value,
+                who = r.merchantName?.let { title.removePrefix(transfer?.value.orEmpty()) },
+                isPerson = r.counterpartyName != null || transfer != null,
+                similar = r.merchantName?.let { (waiting[it] ?: 1) - 1 } ?: 0,
+            )
         }
-        Pending(
-            recordId = r.id,
-            transactionId = trnId,
-            title = trn.title?.value ?: r.provider,
-            amount = r.totalAmount ?: r.amount,
-            currency = r.currency,
-            isIncome = trn is Income,
-            time = trn.time,
-            provider = FinancialProvider.entries.firstOrNull { it.name == r.provider }?.displayName ?: r.provider,
-            note = trn.description?.value,
-        )
     }
 
     suspend fun countPending(): Long = recordDao.countByStatus(STATUS_NEEDS_CATEGORY)
 
     /**
-     * Applies the user's answer, remembers it for the merchant and applies it to
-     * every other pending transaction from the same merchant.
+     * Applies the user's answer to this transaction only. With [remember], Ivy
+     * also learns it for the merchant or person (future SMS are categorized
+     * without asking) and applies it to the other waiting transactions from them.
      * @return how many transactions were categorized.
      */
-    suspend fun categorize(recordId: UUID, categoryId: CategoryId, note: String? = null): Int {
+    suspend fun categorize(
+        recordId: UUID,
+        categoryId: CategoryId,
+        note: String? = null,
+        remember: Boolean = false,
+    ): Int {
         if (!note.isNullOrBlank()) addNote(recordId, note)
         val record = recordDao.findById(recordId) ?: return 0
-        val key = record.merchantName
+        val key = record.merchantName?.takeIf { remember }
         if (key != null) {
             val existing = ruleDao.findByExactPattern(key)
             writeRuleDao.save(
@@ -347,10 +368,9 @@ class SmsImporter @Inject constructor(
         val record = recordDao.findById(recordId)
         val trn = record?.importedTransactionId?.let { transactionRepository.findById(TransactionId(it)) } as? Transfer
             ?: return null
-        val provider = FinancialProvider.entries.firstOrNull { it.name == record.provider }
         transactionRepository.save(
             Expense(
-                id = trn.id, title = text("${provider?.displayName ?: record.provider} debit"),
+                id = trn.id, title = text(SmsTitles.PAYMENT),
                 description = trn.description, category = null, time = trn.time, settled = true,
                 metadata = trn.metadata, tags = trn.tags, value = trn.fromValue, account = trn.fromAccount,
             )
@@ -487,7 +507,8 @@ class SmsImporter @Inject constructor(
         totalAmount = totalOf(parsed).toDouble(),
         sourceAccountSuffix = null,
         destinationAccountSuffix = null,
-        counterpartyName = null,
+        // Same normalized key, also here when it is a person: their answers are not remembered by default.
+        counterpartyName = merchantKey?.takeIf { parsed.merchantName == null },
         merchantName = merchantKey,
         merchantId = null,
         description = null,
@@ -553,7 +574,8 @@ class SmsImporter @Inject constructor(
 
         private val ROUND_CASH = BigDecimal(100)
         private val ADDIS: ZoneId = ZoneId.of("Africa/Addis_Ababa")
-        const val WITHDRAWAL_TITLE = "Cash withdrawal"
+        const val WITHDRAWAL_TITLE = SmsTitles.WITHDRAWAL
+        private val PersonPrefix = Regex("^(?:To|From) ")
 
         private fun feesOf(r: SmsImportRecordEntity): Double =
             (r.fee ?: 0.0) + (r.vat ?: 0.0) + (r.drrf ?: 0.0) + otherFeesOf(r)
@@ -608,19 +630,7 @@ class SmsImporter @Inject constructor(
             return parsed.drop(last + 1).fold(stated) { acc, p -> acc + signedTotalOf(p) }
         }
 
-        fun titleOf(parsed: ParsedFinancialTransaction): String {
-            val who = parsed.merchantName ?: parsed.counterpartyName
-            return when {
-                parsed.merchantName != null -> parsed.merchantName
-                who != null && parsed.type == FinancialTransactionType.TRANSFER -> "To $who"
-                who != null -> "From $who"
-                parsed.type == FinancialTransactionType.CASH_WITHDRAWAL -> WITHDRAWAL_TITLE
-                parsed.description != null -> parsed.description
-                parsed.type == FinancialTransactionType.INCOME ||
-                    parsed.type == FinancialTransactionType.UNKNOWN_CREDIT -> "${parsed.provider.displayName} credit"
-                else -> "${parsed.provider.displayName} debit"
-            }.orEmpty().take(MAX_TITLE)
-        }
+        fun titleOf(parsed: ParsedFinancialTransaction): String = SmsTitles.of(parsed)
 
         /** Shown under the title in Ivy's lists: the note, then fees and VAT. */
         fun descriptionOf(parsed: ParsedFinancialTransaction, note: String?): String {
@@ -656,7 +666,5 @@ class SmsImporter @Inject constructor(
             is Expense -> copy(description = description)
             is Transfer -> copy(description = description)
         }
-
-        private const val MAX_TITLE = 60
     }
 }

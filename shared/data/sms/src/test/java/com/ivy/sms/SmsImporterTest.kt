@@ -142,17 +142,80 @@ class SmsImporterTest {
     }
 
     @Test
+    fun `without remember, a category applies to that one transaction only`() = runTest {
+        importer.import(sms(SmsFixtures.Telebirr.MERCHANT_PURCHASE), emptySet())
+        importer.import(sms(purchaseWithRef("DGF0V1SRNB")), emptySet())
+        importer.ensureCategories()
+        val shopping = categories.first { it.name.value == "Shopping" }
+
+        importer.categorize(importer.pending().first().recordId, shopping.id) shouldBe 1
+        importer.pending() shouldHaveSize 1
+        importer.pending().single().similar shouldBe 0
+        transactions.values.count { it.category == shopping.id } shouldBe 1
+
+        // Nothing learned: the next one there is asked again.
+        val third = importer.import(sms(purchaseWithRef("DGF0V1SRNC")), emptySet())
+        (third as SmsImporter.Result.Imported).needsCategory shouldBe true
+    }
+
+    @Test
+    fun `skip leaves the other waiting transactions alone`() = runTest {
+        importer.import(sms(SmsFixtures.Telebirr.MERCHANT_PURCHASE), emptySet())
+        importer.import(sms(purchaseWithRef("DGF0V1SRNB")), emptySet())
+        importer.skip(importer.pending().first().recordId)
+        importer.pending() shouldHaveSize 1
+    }
+
+    @Test
+    fun `a transfer is from a person, so remembering is not the default`() = runTest {
+        importer.import(sms(SmsFixtures.Telebirr.TRANSFER), emptySet())
+        importer.pending().single().apply {
+            title shouldBe "To Etenesh Asefa"
+            who shouldBe "Etenesh Asefa"
+            isPerson shouldBe true
+        }
+    }
+
+    @Test
+    fun `telebirr transfer with double spaces keeps fee and VAT`() = runTest {
+        val result = importer.import(sms(SmsFixtures.Telebirr.TRANSFER_DOUBLE_SPACES), emptySet())
+        result as SmsImporter.Result.Imported
+        result.parsed.amount.toDouble() shouldBe 1000.0
+        result.parsed.fee?.toDouble() shouldBe 3.48
+        result.parsed.vat?.toDouble() shouldBe 0.52
+        result.parsed.balanceAfter?.toDouble() shouldBe 52.07
+        result.parsed.transactionId shouldBe "DKP0A0AAAA"
+        SmsImporter.totalOf(result.parsed).toDouble() shouldBe 1004.0
+        result.transaction.title?.value shouldBe "To Etenesh Asefa"
+        result.needsCategory shouldBe true
+    }
+
+    @Test
+    fun `telebirr payment worded as Service Fee is imported as spending at the cinema`() = runTest {
+        val result = importer.import(sms(SmsFixtures.Telebirr.MERCHANT_SERVICE_FEE), emptySet())
+        result as SmsImporter.Result.Imported
+        result.transaction.title?.value shouldBe "Alem Cinema Bole"
+        result.needsCategory shouldBe false
+        result.categoryName shouldBe "Entertainment"
+    }
+
+    @Test
     fun `unknown merchant is asked once, then remembered`() = runTest {
         val first = importer.import(sms(SmsFixtures.Telebirr.MERCHANT_PURCHASE), emptySet())
         val second = importer.import(sms(purchaseWithRef("DGF0V1SRNB")), emptySet())
         (first as SmsImporter.Result.Imported).needsCategory shouldBe true
         (second as SmsImporter.Result.Imported).needsCategory shouldBe true
         importer.pending() shouldHaveSize 2
+        importer.pending().first().apply {
+            who shouldBe "Klik Investment"
+            isPerson shouldBe false
+            similar shouldBe 1
+        }
 
         importer.ensureCategories()
         val shopping = categories.first { it.name.value == "Shopping" }
-        // One answer categorizes both pending transactions from that merchant.
-        importer.categorize(importer.pending().first().recordId, shopping.id) shouldBe 2
+        // "Always use this" categorizes both pending transactions from that merchant.
+        importer.categorize(importer.pending().first().recordId, shopping.id, remember = true) shouldBe 2
         importer.pending() shouldHaveSize 0
         transactions.values.all { it.category == shopping.id } shouldBe true
 
@@ -348,7 +411,7 @@ class SmsImporterTest {
         val cbe = importer.accountFor(FinancialProvider.CBE)
 
         val pending = importer.undoCashWithdrawal(result.recordId)!!
-        pending.title shouldBe "CBE debit"
+        pending.title shouldBe "Payment"
         pending.amount shouldBe (4016.80 plusOrMinus 0.001)
         transactions.getValue(result.transaction.id.value).shouldBeInstanceOf<Expense>()
         balanceOf(importer.cashAccount()) shouldBe (0.0 plusOrMinus 0.001)

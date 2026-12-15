@@ -33,9 +33,14 @@ class CategorizeViewModel @Inject constructor(
         load()
     }
 
-    fun pick(item: SmsImporter.Pending, category: Category, note: String) {
+    fun pick(item: SmsImporter.Pending, category: Category, answer: Answer) {
         viewModelScope.launch {
-            importer.categorize(item.recordId, category.id, note.takeIf { it.isNotBlank() && it != item.note })
+            importer.categorize(
+                recordId = item.recordId,
+                categoryId = category.id,
+                note = answer.note.takeIf { it.isNotBlank() && it != item.note },
+                remember = answer.remember,
+            )
             load()
         }
     }

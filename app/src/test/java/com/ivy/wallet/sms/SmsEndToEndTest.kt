@@ -26,6 +26,7 @@ import com.ivy.data.repository.TransactionRepository
 import com.ivy.sms.SmsImporter
 import com.ivy.sms.SmsInbox
 import com.ivy.sms.SmsSettings
+import com.ivy.sms.finance.Answer
 import com.ivy.sms.finance.CategorizeViewModel
 import com.ivy.sms.finance.SetupStep
 import com.ivy.sms.finance.SmsSetupViewModel
@@ -314,28 +315,41 @@ class SmsEndToEndTest {
     }
 
     @Test
-    fun `answering once categorizes every transfer to the same person, and future ones`() {
+    fun `a category applies to the one transfer picked, unless asked to remember the person`() {
         runSetup()
         var balance = corpus.trueBalance(FinancialProvider.TELEBIRR)
         fun sendToEtenesh(minutesAgo: Long) {
             balance -= BigDecimal("12.00")
             work(telebirrTransferSms(BigDecimal("10.00"), balance, now.minusSeconds(minutesAgo * 60)))
         }
+        fun toHer() = transactions().filter { it.title?.value == "To Etenesh Asefa" }
+        sendToEtenesh(40)
         sendToEtenesh(30)
         sendToEtenesh(20)
         val vm = CategorizeViewModel(importer, categoryRepository)
-        waitUntil { !vm.loading && vm.items.size == 2 }
+        waitUntil { !vm.loading && vm.items.size == 3 }
+        val first = vm.items.first()
+        first.isPerson shouldBe true
+        first.who shouldBe "Etenesh Asefa"
+        first.similar shouldBe 2
 
-        val family = runBlocking { categoryRepository.findAll() }.first { it.name.value == "Shopping" }
-        vm.pick(vm.items.first(), family, "for mum")
+        // Back-to-back transfers: picking one leaves the others waiting.
+        val shopping = runBlocking { categoryRepository.findAll() }.first { it.name.value == "Shopping" }
+        vm.pick(first, shopping, Answer("for mum", remember = false))
+        waitUntil { vm.items.size == 2 }
+        toHer().count { it.category == shopping.id } shouldBe 1
+        toHer().count { it.description?.value?.startsWith("for mum") == true } shouldBe 1
+
+        // Skip also touches only the one.
+        vm.skip(vm.items.first())
+        waitUntil { vm.items.size == 1 }
+        toHer().count { it.category == null } shouldBe 2
+
+        // "Always use this": the rest and future transfers to her get it without asking.
+        vm.pick(vm.items.single(), shopping, Answer("", remember = true))
         waitUntil { vm.items.isEmpty() }
-        val toHer = transactions().filter { it.title?.value == "To etenesh asefa" }
-        toHer.all { it.category == family.id } shouldBe true
-        toHer.count { it.description?.value?.startsWith("for mum") == true } shouldBe 1
-
-        // A new transfer to her is categorized without asking.
         sendToEtenesh(10)
-        transactions().filter { it.title?.value == "To etenesh asefa" }.all { it.category == family.id } shouldBe true
+        toHer().count { it.category == shopping.id } shouldBe 3
         runBlocking { importer.countPending() } shouldBe 0
         balance(account("telebirr")) shouldBe balance.toDouble().plusOrMinus(CENT)
     }
@@ -354,7 +368,7 @@ class SmsEndToEndTest {
 
         balance(account("telebirr")) shouldBe (telebirr - BigDecimal("20.00")).toDouble().plusOrMinus(CENT)
         syncs().shouldBeEmpty()
-        val shoa = transactions().single { it.title?.value == "SHOA SUPERMARKET" }
+        val shoa = transactions().single { it.title?.value == "Shoa Supermarket" }
         shoa.category shouldNotBe null
         notifications().single().extras.getString("android.title") shouldBe "−ETB 20.00 · Groceries"
     }

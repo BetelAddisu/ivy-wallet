@@ -56,9 +56,26 @@ class SmsScreensPaparazziTest(
                 CategorizeContent(
                     loading = false,
                     pending = persistentListOf(
-                        pending("To etenesh asefa", 158.0, "telebirr", false, "2026-12-08T09:12:00Z", "lunch money"),
-                        pending("ABEBE GENERAL TRADING", 1250.0, "telebirr", false, "2026-12-07T15:40:00Z"),
-                        pending("From Etenesh Assefa Adinew", 470.0, "CBE", true, "2026-12-06T11:05:00Z"),
+                        pending(
+                            title = "To Etenesh Asefa",
+                            amount = 158.0,
+                            provider = "telebirr",
+                            income = false,
+                            time = "2026-12-08T09:12:00Z",
+                            note = "lunch money",
+                            who = "Etenesh Asefa",
+                            person = true,
+                            similar = 1,
+                        ),
+                        pending(
+                            title = "Alem Cinema Bole",
+                            amount = 1399.98,
+                            provider = "telebirr",
+                            income = false,
+                            time = "2026-12-07T15:40:00Z",
+                            who = "Alem Cinema Bole",
+                        ),
+                        pending("Payment", 470.0, "CBE", false, "2026-12-06T11:05:00Z"),
                     ),
                     categories = SmsCategory.entries.mapIndexed { i, c ->
                         Category(
@@ -112,6 +129,9 @@ class SmsScreensPaparazziTest(
         income: Boolean,
         time: String,
         note: String? = null,
+        who: String? = null,
+        person: Boolean = false,
+        similar: Int = 0,
     ) =
         SmsImporter.Pending(
             recordId = UUID.nameUUIDFromBytes(title.toByteArray()),
@@ -123,6 +143,9 @@ class SmsScreensPaparazziTest(
             time = Instant.parse(time),
             provider = provider,
             note = note,
+            who = who,
+            isPerson = person,
+            similar = similar,
         )
 
     private class FakeSetup(override val step: SetupStep) : SmsSetupState {

@@ -90,4 +90,23 @@ class TelebirrSmsParserTest {
         parsed.merchantId shouldBe "514965"
         parsed.transactionId shouldBe "DGF0V1SRNA"
     }
+
+    @Test
+    fun `parses merchant payment worded as Service Fee`() {
+        val parsed = parser.parse(sms(SmsFixtures.Telebirr.MERCHANT_SERVICE_FEE))
+        parsed.shouldNotBeNull()
+        parsed.type shouldBe FinancialTransactionType.EXPENSE
+        parsed.amount.toDouble() shouldBe 1399.98
+        parsed.merchantName shouldBe "HAILE AND ALEM INTERNATIONAL PLC ALEM CINEMA BOLE"
+        parsed.merchantId shouldBe "515600"
+        parsed.transactionId shouldBe "DLB0A0AAAA"
+        parsed.balanceAfter?.toDouble() shouldBe 50.09
+    }
+
+    @Test
+    fun `package purchase is not taken for a merchant payment`() {
+        val parsed = parser.parse(sms(SmsFixtures.Telebirr.PACKAGE_PURCHASE))
+        parsed.shouldNotBeNull()
+        parsed.merchantName shouldBe "ethio telecom"
+    }
 }

@@ -66,6 +66,15 @@ object SmsFixtures {
                 "fee is ETB 1.74 and 15% VAT on the service fee is ETB 0.26. Your current " +
                 "E-Money Account balance is ETB 1,042.05."
 
+        /** Real (reference changed): telebirr puts two spaces in "is  ETB" and "Account  balance". */
+        const val TRANSFER_DOUBLE_SPACES =
+            "Dear Betel \nYou have transferred ETB 1,000.00 to etenesh asefa (2519****7979) on " +
+                "25/11/2026 07:15:44. Your transaction number is DKP0A0AAAA. The service fee is  ETB 3.48 " +
+                "and  15% VAT on the service fee is ETB 0.52. Your current E-Money Account  balance is " +
+                "ETB 52.07. To download your payment information please click this link: " +
+                "https://transactioninfo.ethiotelecom.et/receipt/DKP0A0AAAA.\n\nThank you for using telebirr\n" +
+                "Ethio telecom"
+
         const val AIRTIME_RECHARGE =
             "Dear Betel\nYou have recharged ETB 5.00 airtime for 956818188 on " +
                 "01/08/2026 08:37:52. Your transaction number is DH16FE4ZEY."
@@ -74,6 +83,15 @@ object SmsFixtures {
             "Dear Betel,\nYou have received ETB 770.00 by transaction number DGS0BQV0Q6 " +
                 "on 2026-07-28 19:48:52 from Commercial Bank of Ethiopia to your telebirr " +
                 "Account 251941147708 - Betel Addisu Bitew. Your current balance is ETB 788.05."
+
+        /** Real format (name and transaction number changed): "for Service Fee", not "for goods purchased". */
+        const val MERCHANT_SERVICE_FEE =
+            "Dear Abebech\nYou have paid ETB 1,399.98 for Service Fee from 515600 - HAILE AND ALEM " +
+                "INTERNATIONAL PLC ALEM CINEMA BOLE on 11/12/2026 13:56:51. The service fee is  ETB 0.00 and  " +
+                "15% VAT on the service fee is ETB 0.00. Your transaction number is  DLB0A0AAAA. Your current " +
+                "balance is ETB 50.09. To download your payment information please click this link: " +
+                "https://transactioninfo.ethiotelecom.et/receipt/DLB0A0AAAA\nThank you for using telebirr\n" +
+                "Ethio telecom"
 
         const val MERCHANT_PURCHASE =
             "Dear Betel\nYou have paid ETB 3,331.00 for goods purchased from 514965 - " +
