@@ -66,6 +66,15 @@ object SmsFixtures {
                 "fee is ETB 1.74 and 15% VAT on the service fee is ETB 0.26. Your current " +
                 "E-Money Account balance is ETB 1,042.05."
 
+        /** Real (reference changed): telebirr puts two spaces in "is  ETB" and "Account  balance". */
+        const val TRANSFER_DOUBLE_SPACES =
+            "Dear Betel \nYou have transferred ETB 1,000.00 to etenesh asefa (2519****7979) on " +
+                "25/11/2026 07:15:44. Your transaction number is DKP0A0AAAA. The service fee is  ETB 3.48 " +
+                "and  15% VAT on the service fee is ETB 0.52. Your current E-Money Account  balance is " +
+                "ETB 52.07. To download your payment information please click this link: " +
+                "https://transactioninfo.ethiotelecom.et/receipt/DKP0A0AAAA.\n\nThank you for using telebirr\n" +
+                "Ethio telecom"
+
         const val AIRTIME_RECHARGE =
             "Dear Betel\nYou have recharged ETB 5.00 airtime for 956818188 on " +
                 "01/08/2026 08:37:52. Your transaction number is DH16FE4ZEY."

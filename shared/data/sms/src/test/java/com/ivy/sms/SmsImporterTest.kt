@@ -177,6 +177,20 @@ class SmsImporterTest {
     }
 
     @Test
+    fun `telebirr transfer with double spaces keeps fee and VAT`() = runTest {
+        val result = importer.import(sms(SmsFixtures.Telebirr.TRANSFER_DOUBLE_SPACES), emptySet())
+        result as SmsImporter.Result.Imported
+        result.parsed.amount.toDouble() shouldBe 1000.0
+        result.parsed.fee?.toDouble() shouldBe 3.48
+        result.parsed.vat?.toDouble() shouldBe 0.52
+        result.parsed.balanceAfter?.toDouble() shouldBe 52.07
+        result.parsed.transactionId shouldBe "DKP0A0AAAA"
+        SmsImporter.totalOf(result.parsed).toDouble() shouldBe 1004.0
+        result.transaction.title?.value shouldBe "To Etenesh Asefa"
+        result.needsCategory shouldBe true
+    }
+
+    @Test
     fun `telebirr payment worded as Service Fee is imported as spending at the cinema`() = runTest {
         val result = importer.import(sms(SmsFixtures.Telebirr.MERCHANT_SERVICE_FEE), emptySet())
         result as SmsImporter.Result.Imported
