@@ -80,6 +80,19 @@ two long SMS design docs. Default currency is ETB (`getDefaultFIATCurrency`).
 - telebirr merchant regex accepts any "for <purpose> from <id> - <name>"
   (real "for Service Fee" cinema SMS: `Telebirr.MERCHANT_SERVICE_FEE`).
   `SmsCategory.ENTERTAINMENT` (cinema, movie, …).
+- Own-account transfers: `OwnTransfers` (internal, built inside
+  `SmsImporter`) pairs a debit and a credit in DIFFERENT providers, same amount
+  (principal or total), within 10 min, into one `Transfer` (debit's id; the
+  credit's Income is deleted and its record points at the transfer).
+  `Result.Imported.ownTransfer`; `splitOwnTransfer` = "Not a transfer"
+  (`ACTION_NOT_TRANSFER`). `undoCashWithdrawal` only touches transfers to Cash.
+  Balance sync in `SmsWorker` uses `accountFor(provider)` (not the transfer's
+  from-account) and `SmsImporter.timeOf`.
+- `Result.Unreadable(provider)` → `SmsNotifier.unreadable` (Share button).
+  `WeeklySummary` + `SmsWeeklyWorker` (`schedule()` from `RootViewModel` and
+  setup; WorkManager may be uninitialized in tests, caught). Channel
+  `SMS_WEEKLY`. Robolectric: Ivy's balance ignores future-dated transactions,
+  so date test SMS in the past.
 - One Ivy account per provider (`account_external_identifiers`, suffix `*`).
   Dedup key `provider:reference|hash` in `sms_import_records`; status
   `IMPORTED` / `NEEDS_CATEGORY`. Learned answers in `merchant_category_rules`
@@ -142,7 +155,7 @@ two long SMS design docs. Default currency is ETB (`getDefaultFIATCurrency`).
   requires a CBE marker; only normalized merchant keys stored, never full
   account numbers.
 - CI: `ci-actions` modules need a Java 17 toolchain; exclude if missing.
-- Validation (Dec 2026): 489 debug unit tests pass (21 modules), detekt green,
+- Validation (Dec 2026): 500 debug unit tests pass (21 modules), detekt green,
   lintDebug green, assembleDebug succeeds.
 - The simplification + SMS work was merged into `main` on 2026-12-10
   (BetelAddisu/ivy-wallet#1). The owner tested the APK on a real phone: setup

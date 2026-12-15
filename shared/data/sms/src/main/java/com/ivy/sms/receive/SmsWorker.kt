@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.ivy.data.model.getFromAccount
 import com.ivy.sms.SmsImporter
 import com.ivy.sms.SmsNotifier
 import com.ivy.sms.SmsSettings
@@ -29,26 +28,16 @@ class SmsWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val message = SmsMessage(
-            sender = inputData.getString(KEY_SENDER).orEmpty(),
-            body = inputData.getString(KEY_BODY) ?: return Result.success(),
-            receivedAt = Instant.ofEpochMilli(inputData.getLong(KEY_TIMESTAMP, System.currentTimeMillis())),
-        )
+        if (inputData.getString(KEY_BODY) == null) return Result.success()
+        val message = message()
         return try {
-            val result = importer.import(message, settings.ignoredProviders)
-            if (result is SmsImporter.Result.Imported) {
-                val parsed = result.parsed
-                val time = result.transaction.time
-                val balance = parsed.balanceAfter
-                if (balance != null && importer.isLatest(parsed.provider, time)) {
-                    importer.setBalance(
-                        account = result.transaction.getFromAccount(),
-                        target = balance.toDouble(),
-                        time = time.plusSeconds(1),
-                        title = "Balance sync (${parsed.provider.displayName})",
-                    )
+            when (val result = importer.import(message, settings.ignoredProviders)) {
+                is SmsImporter.Result.Imported -> {
+                    syncBalance(result, message)
+                    notifier.notifyImported(result)
                 }
-                notifier.notifyImported(result)
+                is SmsImporter.Result.Unreadable -> notifier.unreadable(message, result.provider)
+                else -> Unit
             }
             Result.success()
         } catch (e: Exception) {
@@ -56,6 +45,28 @@ class SmsWorker @AssistedInject constructor(
             if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
         }
     }
+
+    private suspend fun syncBalance(result: SmsImporter.Result.Imported, message: SmsMessage) {
+        val parsed = result.parsed
+        val balance = parsed.balanceAfter ?: return
+        // This SMS's own time (a merged own-account transfer keeps the earlier of the two).
+        val time = SmsImporter.timeOf(parsed, message)
+        if (importer.isLatest(parsed.provider, time)) {
+            importer.setBalance(
+                // The account this SMS is about (for an own transfer, maybe the receiving one).
+                account = importer.accountFor(parsed.provider),
+                target = balance.toDouble(),
+                time = time.plusSeconds(1),
+                title = "Balance sync (${parsed.provider.displayName})",
+            )
+        }
+    }
+
+    private fun message(): SmsMessage = SmsMessage(
+        sender = inputData.getString(KEY_SENDER).orEmpty(),
+        body = inputData.getString(KEY_BODY).orEmpty(),
+        receivedAt = Instant.ofEpochMilli(inputData.getLong(KEY_TIMESTAMP, System.currentTimeMillis())),
+    )
 
     companion object {
         const val KEY_SENDER = "sender"

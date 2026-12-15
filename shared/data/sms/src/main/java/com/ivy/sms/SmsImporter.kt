@@ -88,8 +88,24 @@ class SmsImporter @Inject constructor(
             val needsCategory: Boolean,
             val recordId: UUID,
             val categoryName: String?,
+            /** Set when this SMS was the other half of a move between the user's own accounts. */
+            val ownTransfer: OwnTransfer?,
         ) : Result
+
+        /** A bank SMS that looks like money moved, in a wording Ivy doesn't know yet. */
+        data class Unreadable(val provider: FinancialProvider) : Result
     }
+
+    /** Money moved between two of the user's accounts: "CBE" → "telebirr". */
+    @Suppress("DataClassTypedIDs")
+    data class OwnTransfer(
+        val from: String,
+        val to: String,
+        val debitRecordId: UUID,
+        val creditRecordId: UUID,
+    )
+
+    private val ownTransfers = OwnTransfers(recordDao, writeRecordDao, transactionRepository)
 
     /** A transaction Ivy wasn't sure how to categorize. */
     @Suppress("DataClassTypedIDs")
@@ -128,7 +144,16 @@ class SmsImporter @Inject constructor(
         registry.parse(message)?.let { validate(it, message.body) }
 
     suspend fun import(message: SmsMessage, ignored: Set<FinancialProvider>): Result {
-        val parsed = parse(message)?.takeIf { it.provider !in ignored } ?: return Result.Skipped
+        val raw = registry.parse(message)
+        val parsed = raw?.let { validate(it, message.body) }?.takeIf { it.provider !in ignored }
+        return when {
+            raw == null -> unreadable(message, ignored)
+            parsed == null -> Result.Skipped
+            else -> importParsed(parsed, message)
+        }
+    }
+
+    private suspend fun importParsed(parsed: ParsedFinancialTransaction, message: SmsMessage): Result {
         val dedupKey = "${parsed.provider}:${parsed.transactionId ?: parsed.rawMessageHash}"
         val existing = recordDao.findByDedupKey(dedupKey)
         return if (existing?.importedTransactionId != null) {
@@ -161,10 +186,35 @@ class SmsImporter @Inject constructor(
         val record = record(parsed, message, dedupKey, merchantKey, transaction.id.value, needsCategory)
             .copy(id = existingRecordId ?: UUID.randomUUID())
         writeRecordDao.save(record)
+        val paired = ownTransfers.pair(record, transaction, existingCashAccount())
         dataObserver.post(DataWriteEvent.AllDataChange)
+        if (paired != null) {
+            return Result.Imported(paired.transfer, parsed, false, record.id, null, paired.info)
+        }
         val categoryName = category?.let { categoryRepository.findById(it)?.name?.value }
-        return Result.Imported(transaction, parsed, needsCategory, record.id, categoryName)
+        return Result.Imported(transaction, parsed, needsCategory, record.id, categoryName, null)
     }
+
+    private fun unreadable(message: SmsMessage, ignored: Set<FinancialProvider>): Result {
+        val provider = registry.providerFor(message)?.takeIf { it !in ignored && looksLikeMoney(message.body) }
+        return provider?.let { Result.Unreadable(it) } ?: Result.Skipped
+    }
+
+    /**
+     * "Not a transfer": a move between the user's own accounts was a coincidence.
+     * The debit and the credit come back, both waiting for a category.
+     */
+    suspend fun splitOwnTransfer(recordId: UUID): List<Pending> {
+        val ids = ownTransfers.split(recordId) { provider ->
+            accountFor(FinancialProvider.entries.first { it.name == provider })
+        }
+        if (ids.isEmpty()) return emptyList()
+        dataObserver.post(DataWriteEvent.AllDataChange)
+        return pending().filter { it.recordId in ids }
+    }
+
+    private suspend fun existingCashAccount(): AccountId? =
+        accountRepository.findAll().firstOrNull { it.name.value.equals(CASH, ignoreCase = true) }?.id
 
     /** True when no SMS newer than [time] was imported for [provider]. */
     suspend fun isLatest(provider: FinancialProvider, time: Instant): Boolean {
@@ -366,7 +416,10 @@ class SmsImporter @Inject constructor(
      */
     suspend fun undoCashWithdrawal(recordId: UUID): Pending? {
         val record = recordDao.findById(recordId)
-        val trn = record?.importedTransactionId?.let { transactionRepository.findById(TransactionId(it)) } as? Transfer
+        val cash = existingCashAccount()
+        val trn = record?.importedTransactionId
+            ?.let { transactionRepository.findById(TransactionId(it)) as? Transfer }
+            ?.takeIf { it.toAccount == cash }
             ?: return null
         transactionRepository.save(
             Expense(
@@ -543,6 +596,28 @@ class SmsImporter @Inject constructor(
          * Rejects unsafe amounts and airtime gifts; turns a debit that is an
          * ATM / cash withdrawal into [FinancialTransactionType.CASH_WITHDRAWAL].
          */
+        /**
+         * A bank SMS Ivy can't read but that moves money ("debited", "paid",
+         * "ETB 1,000"), not a code, a promotion or a notice.
+         */
+        fun looksLikeMoney(body: String): Boolean =
+            MoneyAmount.containsMatchIn(body) && MoneyVerb.containsMatchIn(body) && !NotMoney.containsMatchIn(body)
+
+        private val MoneyAmount = Regex(
+            "(?:ETB|Birr|ብር)\\s*[0-9]|[0-9][0-9,.]*\\s*(?:ETB|Birr|ብር)",
+            RegexOption.IGNORE_CASE
+        )
+        private val MoneyVerb = Regex(
+            "\\b(?:debited|credited|paid|transferr?ed|received|withdrawn|withdrew|deposited|sent|purchased|" +
+                "bought|charged|cashed)\\b|ከፍለዋል|ተቀብለዋል|ልከዋል|ተቀንሷል|ገቢ ተደርጓል",
+            RegexOption.IGNORE_CASE
+        )
+        private val NotMoney = Regex(
+            "\\b(?:OTP|one[- ]time|verification|password|PIN|code is|promo(?:tion)?|offer|win|lottery|" +
+                "discount)\\b",
+            RegexOption.IGNORE_CASE
+        )
+
         fun validate(parsed: ParsedFinancialTransaction, body: String): ParsedFinancialTransaction? {
             val amount = parsed.amount
             val safe = amount.signum() > 0 && amount <= MAX_AMOUNT
