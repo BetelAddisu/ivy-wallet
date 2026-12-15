@@ -1,5 +1,6 @@
 package com.ivy.wallet
 
+import android.content.Context
 import android.content.Intent
 import androidx.biometric.BiometricPrompt
 import androidx.lifecycle.ViewModel
@@ -19,10 +20,13 @@ import com.ivy.navigation.MainScreen
 import com.ivy.navigation.Navigation
 import com.ivy.navigation.OnboardingScreen
 import com.ivy.sms.SmsNotifier
+import com.ivy.sms.SmsSettings
+import com.ivy.sms.receive.SmsWeeklyWorker
 import com.ivy.ui.R
 import com.ivy.wallet.domain.deprecated.logic.notification.TransactionReminderLogic
 import com.ivy.wallet.migrations.MigrationsManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -42,6 +46,8 @@ class RootViewModel @Inject constructor(
     private val sharedPrefs: SharedPrefs,
     private val transactionReminderLogic: TransactionReminderLogic,
     private val migrationsManager: MigrationsManager,
+    private val smsSettings: SmsSettings,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     companion object {
@@ -94,6 +100,7 @@ class RootViewModel @Inject constructor(
     }
 
     private fun navigateOnboardedUser(intent: Intent) {
+        if (smsSettings.enabled) SmsWeeklyWorker.schedule(context)
         if (!handleSpecialStart(intent)) {
             nav.navigateTo(MainScreen)
             transactionReminderLogic.scheduleReminder()

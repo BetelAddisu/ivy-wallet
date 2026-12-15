@@ -54,6 +54,15 @@ save.
   ETB14.00ETB0.70 and VAT(15%) ETB2.10`. A wrong guess: **Not cash** on the
   notification makes it an expense to categorize; the other way round, the
   **Cash withdrawal** chip on "What was this?".
+- **Moves between your own accounts** (`OwnTransfers`): when the same
+  amount leaves one account and arrives in a *different* one within 10
+  minutes (the owner's rule), the two SMS become one Ivy **transfer**
+  (`To telebirr`): not spending, not income, and never a cash withdrawal.
+  The credit may match the debit's principal (the fee stays on the "from"
+  side) or its total; either SMS may arrive first. Shop payments are never
+  paired, and in/out of the same account is left alone. One notification
+  replaces the two: `ETB 1,000.00 moved CBE → telebirr`, with **Not a
+  transfer**, which splits it back into a debit and a credit to categorize.
 - **Fees inside the amount** ("including Service charge …"): the parser
   splits the stated amount into principal + service charge + DRRF (the second
   number, 5% of the charge; confirmed by the owner) + VAT
@@ -93,6 +102,19 @@ save.
   <merchant> on <date>" ("goods purchased", "Service Fee", …), not only
   "goods purchased" (a cinema payment worded "for Service Fee" used to be
   missed).
+- **Unreadable bank SMS**: a message that seems to come from a supported
+  bank (`ProviderParserRegistry.providerFor`) and moves money
+  (`SmsImporter.looksLikeMoney`: an amount plus "debited/paid/received/…",
+  not a code or promotion) but matches no known wording gives
+  `Result.Unreadable`: a notification "Ivy couldn't read this telebirr SMS"
+  showing the text, with a **Share** button so the wording can be added. Nothing
+  is recorded; the next SMS that states the balance fixes the account.
+- **Weekly summary** (`WeeklySummary`, `SmsWeeklyWorker`, channel "Weekly
+  summary"): Sunday 19:00 (phone time), the last 7 days: spent, top 3
+  categories, money in, bank fees & taxes, how many still need a category.
+  Transfers and Ivy's corrections (opening balance, cash on hand, balance
+  sync) are not spending. Scheduled (unique, KEEP) when setup turns tracking
+  on and at every app start while it is on.
 - The time printed in the SMS is used (Addis Ababa time, with the time of
   day), unless it is missing or later than the SMS arrived.
 - `SmsWorker` is a `@HiltWorker`: it needs `androidx.hilt:hilt-compiler`

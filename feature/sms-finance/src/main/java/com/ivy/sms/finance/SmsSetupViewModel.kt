@@ -14,6 +14,7 @@ import com.ivy.sms.SmsImporter
 import com.ivy.sms.SmsInbox
 import com.ivy.sms.SmsSettings
 import com.ivy.sms.model.FinancialProvider
+import com.ivy.sms.receive.SmsWeeklyWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -159,6 +160,7 @@ class SmsSetupViewModel @Inject constructor(
             importer.setBalance(importer.cashAccount(), cash, now, "Cash on hand")
         }
         settings.enabled = hasPermission(Manifest.permission.RECEIVE_SMS)
+        if (settings.enabled) SmsWeeklyWorker.schedule(context)
     }
 
     private fun update(provider: FinancialProvider, f: (FoundAccount) -> FoundAccount) {

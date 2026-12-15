@@ -32,6 +32,7 @@ import com.ivy.sms.finance.SetupStep
 import com.ivy.sms.finance.SmsSetupViewModel
 import com.ivy.sms.model.FinancialProvider
 import com.ivy.sms.receive.SmsNotificationReceiver
+import com.ivy.sms.receive.SmsWeeklyWorker
 import com.ivy.sms.receive.SmsWorker
 import com.ivy.wallet.domain.action.account.CalcAccBalanceAct
 import com.ivy.wallet.domain.action.wallet.CalcWalletBalanceAct
@@ -44,6 +45,7 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -355,6 +357,101 @@ class SmsEndToEndTest {
     }
 
     @Test
+    fun `money moved CBE to telebirr within 10 minutes is one transfer, not a withdrawal`() {
+        runSetup(cash = "2500")
+        val cbe = corpus.trueBalance(FinancialProvider.CBE)
+        val telebirr = corpus.trueBalance(FinancialProvider.TELEBIRR)
+        // Alone, this CBE SMS looks like an ATM withdrawal (round amount, fees, nobody named).
+        work(cbeAtmSms(cbe - BigDecimal("4016.80")))
+        work(telebirrIncomingSms(BigDecimal("4000.00"), telebirr + BigDecimal("4000.00"), now.minusSeconds(30)))
+
+        val transfer = transactions().filterIsInstance<Transfer>().single()
+        transfer.fromAccount shouldBe account("CBE").id
+        transfer.toAccount shouldBe account("telebirr").id
+        balance(account("Cash")) shouldBe CASH.plusOrMinus(CENT)
+        balance(account("CBE")) shouldBe (cbe - BigDecimal("4016.80")).toDouble().plusOrMinus(CENT)
+        balance(account("telebirr")) shouldBe (telebirr + BigDecimal("4000.00")).toDouble().plusOrMinus(CENT)
+        walletBalance() shouldBe (trueNetWorth() + CASH - 16.80).plusOrMinus(CENT)
+        syncs().shouldBeEmpty()
+        runBlocking { importer.countPending() } shouldBe 0
+        // One notification for the pair: the "moved to Cash" one is replaced.
+        val notification = notifications().single()
+        notification.extras.getString("android.title") shouldBe "ETB 4,000.00 moved CBE → telebirr"
+        notification.actions.map { it.title.toString() } shouldBe listOf("Add a note", "Not a transfer")
+
+        // A coincidence? "Not a transfer" splits it back into spending and income to categorize.
+        val intent = Intent(context, SmsNotificationReceiver::class.java)
+            .setAction(SmsNotificationReceiver.ACTION_NOT_TRANSFER)
+            .putExtra(SmsNotificationReceiver.EXTRA_RECORD_ID, runBlocking { recordIdOf(transfer) }.toString())
+        SmsNotificationReceiver().onReceive(context, intent)
+        waitUntil { runBlocking { importer.countPending() } == 2L }
+        transactions().filterIsInstance<Transfer>().shouldBeEmpty()
+        balance(account("CBE")) shouldBe (cbe - BigDecimal("4016.80")).toDouble().plusOrMinus(CENT)
+        balance(account("telebirr")) shouldBe (telebirr + BigDecimal("4000.00")).toDouble().plusOrMinus(CENT)
+    }
+
+    @Test
+    fun `the same amount 15 minutes later is not an own transfer`() {
+        runSetup(cash = "2500")
+        val cbe = corpus.trueBalance(FinancialProvider.CBE)
+        val telebirr = corpus.trueBalance(FinancialProvider.TELEBIRR)
+        work(cbeAtmSms(cbe - BigDecimal("4016.80")))
+        work(telebirrIncomingSms(BigDecimal("4000.00"), telebirr + BigDecimal("4000.00"), now.minusSeconds(16 * 60)))
+
+        transactions().filterIsInstance<Transfer>().single().toAccount shouldBe account("Cash").id
+        balance(account("Cash")) shouldBe (CASH + 4000.0).plusOrMinus(CENT)
+        balance(account("telebirr")) shouldBe (telebirr + BigDecimal("4000.00")).toDouble().plusOrMinus(CENT)
+    }
+
+    @Test
+    fun `a bank SMS Ivy cannot read is shown with a Share button and changes nothing`() {
+        runSetup()
+        val before = transactions().size
+        work(
+            FakeSms(
+                "127",
+                "Dear Betel\nYou have sent ETB 200.00 to a new wallet XYZ on ${ADDIS.format(now)}. " +
+                    "Thank you for using telebirr",
+                now,
+            )
+        ) shouldBe ListenableWorker.Result.success()
+
+        transactions().size shouldBe before
+        val notification = notifications().single()
+        notification.extras.getString("android.title") shouldBe "Ivy couldn't read this telebirr SMS"
+        notification.extras.getCharSequence("android.bigText").toString() shouldContain "new wallet XYZ"
+        notification.actions.map { it.title.toString() } shouldBe listOf("Share")
+
+        // Chat, codes and promotions stay silent.
+        work(FakeSms("0911000000", "See you at 7, bring ETB 200", now))
+        work(FakeSms("127", "Your telebirr verification code is 123456", now))
+        notifications().size shouldBe 1
+    }
+
+    @Test
+    fun `the weekly summary adds up the week, without moves and corrections`() {
+        runSetup(cash = "2500")
+        val telebirr = corpus.trueBalance(FinancialProvider.TELEBIRR)
+        val cbe = corpus.trueBalance(FinancialProvider.CBE)
+        val afterShop = telebirr - BigDecimal("20.00")
+        work(telebirrPurchaseSms("SHOA SUPERMARKET", BigDecimal("20.00"), afterShop, now.minusSeconds(600)))
+        work(telebirrTransferSms(BigDecimal("150.00"), telebirr - BigDecimal("172.00"), now.minusSeconds(300)))
+        work(cbeAtmSms(cbe - BigDecimal("4016.80")))
+
+        val result = runBlocking {
+            TestListenableWorkerBuilder<SmsWeeklyWorker>(context).setWorkerFactory(workerFactory).build().doWork()
+        }
+        result shouldBe ListenableWorker.Result.success()
+        val weekly = notifications().single { it.channelId == "sms_weekly" }
+        // 20 at the shop + 152 to a person; the ATM withdrawal moved money, it wasn't spent.
+        weekly.extras.getString("android.title") shouldBe "Your week: ETB 172.00 spent"
+        val text = weekly.extras.getCharSequence("android.bigText").toString()
+        text shouldContain "No category 152 · Groceries 20"
+        text shouldContain "Bank fees & taxes: ETB 18.80"
+        text shouldContain "1 still need a category"
+    }
+
+    @Test
     fun `a live SMS that adds up does not need a balance sync`() {
         runSetup()
         val telebirr = corpus.trueBalance(FinancialProvider.TELEBIRR)
@@ -527,6 +624,14 @@ class SmsEndToEndTest {
         at,
     )
 
+    private fun telebirrIncomingSms(amount: BigDecimal, balance: BigDecimal, at: Instant) = FakeSms(
+        "127",
+        "Dear Betel,\nYou have received ETB ${SmsCorpusGenerator.comma(amount)} by transaction number " +
+            "DGS${at.epochSecond % 10_000_000} on ${ADDIS_ISO.format(at)} from Commercial Bank of Ethiopia to your " +
+            "telebirr Account 251941147708 - Betel. Your current balance is ETB ${SmsCorpusGenerator.comma(balance)}.",
+        at,
+    )
+
     private fun cbeAtmSms(balance: BigDecimal) = FakeSms(
         "CBE",
         "Dear Miss Betel your Account 1****1964 has been debited with ETB 4016.8 including Service charge " +
@@ -551,6 +656,8 @@ class SmsEndToEndTest {
         const val CASH = 2500.0
         val ADDIS: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter
             .ofPattern("dd/MM/yyyy HH:mm:ss").withZone(java.time.ZoneId.of("Africa/Addis_Ababa"))
+        val ADDIS_ISO: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter
+            .ofPattern("yyyy-MM-dd HH:mm:ss").withZone(java.time.ZoneId.of("Africa/Addis_Ababa"))
     }
     // endregion
 }

@@ -34,6 +34,13 @@ enum class IvyNotificationChannel(
         description = "A quiet note for every bank SMS Ivy records, so you can add a comment.",
         importance = NotificationManager.IMPORTANCE_LOW,
         bypassDnd = false
+    ),
+    SMS_WEEKLY(
+        channelId = "sms_weekly",
+        channelName = "Weekly summary",
+        description = "Sunday evening: what the week cost, by category, with bank fees.",
+        importance = NotificationManager.IMPORTANCE_DEFAULT,
+        bypassDnd = false
     );
 
     @SuppressLint("WrongConstant")

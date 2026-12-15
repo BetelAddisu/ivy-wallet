@@ -40,6 +40,10 @@ class ProviderParserRegistry @Inject constructor(
         }
     }
 
+    /** The provider a message seems to come from (sender or wording), even if it can't be parsed. */
+    fun providerFor(message: SmsMessage): FinancialProvider? =
+        ordered.firstOrNull { it.canParse(message) }?.provider()
+
     /** The set of providers that have a registered parser. */
     fun supportedProviders(): Set<FinancialProvider> =
         parsers.mapNotNull { it.provider() }.toSet()

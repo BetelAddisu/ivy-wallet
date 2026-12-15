@@ -104,6 +104,7 @@ class SmsImporterTest {
                 val s = slot<Transaction>()
                 coEvery { save(capture(s)) } answers { transactions[s.captured.id.value] = s.captured }
                 coEvery { findById(any()) } answers { transactions[uuid(firstArg())] }
+                coEvery { deleteById(any()) } answers { transactions.remove(uuid(firstArg())) }
             },
             accountBalanceUseCase = mockk<AccountBalanceUseCase> {
                 coEvery { calculate(any<AccountId>()) } answers {
@@ -139,6 +140,91 @@ class SmsImporterTest {
         importer.import(sms(SmsFixtures.Cbe.INCOMING_SALARY, "CBE"), emptySet())
         importer.import(sms(SmsFixtures.Telebirr.PACKAGE_PURCHASE), emptySet())
         accounts.map { it.name.value }.sorted() shouldBe listOf("CBE", "telebirr")
+    }
+
+    @Test
+    fun `money out of CBE and into telebirr within 10 minutes is one transfer, fee on the CBE side`() = runTest {
+        importer.cashAccount()
+        // The CBE SMS alone looks like an ATM withdrawal (round amount, fees, nobody named).
+        val debit = importer.import(sms(SmsFixtures.Cbe.ATM_WITHDRAWAL, "CBE"), emptySet())
+        (debit as SmsImporter.Result.Imported).transaction.shouldBeInstanceOf<Transfer>()
+
+        val credit = importer.import(telebirrIn("4,000.00", "2026-08-06 13:04:00"), emptySet())
+        credit as SmsImporter.Result.Imported
+        credit.ownTransfer shouldBe SmsImporter.OwnTransfer("CBE", "telebirr", debit.recordId, credit.recordId)
+        val transfer = transactions.values.single() as Transfer
+        transfer.toAccount shouldBe account("telebirr")
+        transfer.fromValue.amount.value shouldBe 4016.8.plusOrMinus(0.001)
+        transfer.toValue.amount.value shouldBe 4000.0.plusOrMinus(0.001)
+        transfer.title?.value shouldBe "To telebirr"
+        balanceOf(account("Cash")) shouldBe 0.0
+        balanceOf(account("CBE")) shouldBe (-4016.8).plusOrMinus(0.001)
+        balanceOf(account("telebirr")) shouldBe 4000.0.plusOrMinus(0.001)
+        importer.countPending() shouldBe 0
+        // Fees are still counted once, on the CBE side.
+        importer.feesByMonth().single().total shouldBe 16.8.plusOrMinus(0.001)
+    }
+
+    @Test
+    fun `the credit may arrive first`() = runTest {
+        importer.import(telebirrIn("4,000.00", "2026-08-06 12:58:00"), emptySet())
+        val debit = importer.import(sms(SmsFixtures.Cbe.ATM_WITHDRAWAL, "CBE"), emptySet())
+        (debit as SmsImporter.Result.Imported).ownTransfer?.to shouldBe "telebirr"
+        transactions.values.single().shouldBeInstanceOf<Transfer>()
+    }
+
+    @Test
+    fun `more than 10 minutes apart, or another amount, stays two transactions`() = runTest {
+        importer.import(sms(SmsFixtures.Cbe.ATM_WITHDRAWAL, "CBE"), emptySet())
+        importer.import(telebirrIn("4,000.00", "2026-08-06 13:11:00"), emptySet())
+        importer.import(telebirrIn("3,999.00", "2026-08-06 13:02:00"), emptySet())
+        transactions.values.filterIsInstance<Income>() shouldHaveSize 2
+        transactions.values.filterIsInstance<Transfer>().single().toAccount shouldBe account("Cash")
+    }
+
+    @Test
+    fun `Not a transfer splits it back, both waiting for a category`() = runTest {
+        importer.import(sms(SmsFixtures.Cbe.ATM_WITHDRAWAL, "CBE"), emptySet())
+        val credit = importer.import(telebirrIn("4,000.00", "2026-08-06 13:04:00"), emptySet())
+        val pending = importer.splitOwnTransfer((credit as SmsImporter.Result.Imported).recordId)
+
+        pending.map { it.isIncome }.sorted() shouldBe listOf(false, true)
+        transactions.values.filterIsInstance<Transfer>() shouldHaveSize 0
+        balanceOf(account("CBE")) shouldBe (-4016.8).plusOrMinus(0.001)
+        balanceOf(account("telebirr")) shouldBe 4000.0.plusOrMinus(0.001)
+    }
+
+    @Test
+    fun `a shop payment is never taken for an own transfer`() = runTest {
+        // Same amount into Dashen 4 minutes before paying a shop from telebirr.
+        val dashenIn = SmsFixtures.Dashen.INCOMING_FROM_CBE.replace("3,350.00", "3,331.00")
+        importer.import(sms(dashenIn, "DashenBank"), emptySet())
+        importer.import(sms(SmsFixtures.Telebirr.MERCHANT_PURCHASE), emptySet())
+        transactions.values shouldHaveSize 2
+        transactions.values.filterIsInstance<Transfer>() shouldHaveSize 0
+    }
+
+    @Test
+    fun `a bank SMS in an unknown wording is reported, codes and chat are not`() = runTest {
+        val unknown = "Dear Abebech\nYou have sent ETB 200.00 to a new wallet XYZ on 06/08/2026 13:00:00. " +
+            "Thank you for using telebirr"
+        importer.import(sms(unknown), emptySet()) shouldBe SmsImporter.Result.Unreadable(FinancialProvider.TELEBIRR)
+        importer.import(sms(unknown), setOf(FinancialProvider.TELEBIRR)) shouldBe SmsImporter.Result.Skipped
+        val code = "Your telebirr verification code is 123456. Do not share it. Amount ETB 0 paid"
+        importer.import(sms(code), emptySet()) shouldBe SmsImporter.Result.Skipped
+        importer.import(sms(SmsFixtures.NON_FINANCIAL, "0911000000"), emptySet()) shouldBe SmsImporter.Result.Skipped
+        transactions.values shouldHaveSize 0
+    }
+
+    @Test
+    fun `weekly summary is sent Sunday 19 00`() {
+        val addis = java.time.ZoneId.of("Africa/Addis_Ababa")
+        // Thursday 2026-12-17 10:00 Addis -> Sunday 2026-12-20 19:00 Addis.
+        WeeklySummary.nextSundayEvening(Instant.parse("2026-12-17T07:00:00Z"), addis) shouldBe
+            Instant.parse("2026-12-20T16:00:00Z")
+        // Sunday after 19:00 -> next Sunday.
+        WeeklySummary.nextSundayEvening(Instant.parse("2026-12-20T16:30:00Z"), addis) shouldBe
+            Instant.parse("2026-12-27T16:00:00Z")
     }
 
     @Test
@@ -443,6 +529,18 @@ class SmsImporterTest {
 
     private fun categoryName(id: CategoryId?) = categories.firstOrNull { it.id == id }?.name?.value
 
+    /** telebirr money in from a bank, [addis] like "2026-08-06 13:04:00" (Addis Ababa time). */
+    private fun telebirrIn(amount: String, addis: String) = SmsMessage(
+        sender = "127",
+        body = "Dear Abebech,\nYou have received ETB $amount by transaction number " +
+            "DGS0${addis.filter { it.isDigit() }.takeLast(6)} " +
+            "on $addis from Commercial Bank of Ethiopia to your telebirr Account 251900000000 - Abebech. " +
+            "Your current balance is ETB 4,018.05.",
+        receivedAt = Instant.parse("2026-08-06T10:20:00Z"),
+    )
+
+    private fun account(name: String): AccountId = accounts.first { it.name.value == name }.id
+
     private fun sms(body: String, sender: String = "127") =
         SmsMessage(sender = sender, body = body, receivedAt = Instant.parse("2026-08-06T10:00:00Z"))
 
@@ -463,6 +561,10 @@ class SmsImporterTest {
         coEvery { updateStatus(any(), any()) } answers {
             val id = firstArg<UUID>()
             records[id]?.let { records[id] = it.copy(status = secondArg()) }
+        }
+        coEvery { updateTransactionAndStatus(any(), any(), any()) } answers {
+            val id = firstArg<UUID>()
+            records[id]?.let { records[id] = it.copy(importedTransactionId = secondArg(), status = thirdArg()) }
         }
     }
 
